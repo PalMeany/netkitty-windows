@@ -22,6 +22,7 @@ public partial class App : Application
     {
         UnhandledException += (_, e) => WriteCrash(e.Exception);
         AppDomain.CurrentDomain.UnhandledException += (_, e) => WriteCrash(e.ExceptionObject as Exception);
+        if (Environment.GetEnvironmentVariable("NETKITTY_EXCEPTION_LOG") == "1") LogFirstChanceExceptions();
         InitializeComponent();
     }
 
@@ -40,6 +41,28 @@ public partial class App : Application
         {
             // Nowhere to write: nothing more to do.
         }
+    }
+
+    /// Live runs only (`NETKITTY_EXCEPTION_LOG=1`, with their own data folder): every exception
+    /// as it is thrown, with the stack, to `exceptions.log`. A crash in a dispatcher callback
+    /// ends the process (0xC000027B) before `UnhandledException` sees it, so this is where its
+    /// cause shows. Exception messages here carry no secrets (core errors don't).
+    static void LogFirstChanceExceptions()
+    {
+        var path = Path.Combine(AppEnvironment.DefaultDataDirectory(), "exceptions.log");
+        var gate = new object();
+        AppDomain.CurrentDomain.FirstChanceException += (_, e) =>
+        {
+            try
+            {
+                lock (gate)
+                    File.AppendAllText(path, $"{DateTimeOffset.Now:HH:mm:ss.fff} {e.Exception.GetType().FullName}: {e.Exception.Message}\n{Environment.StackTrace}\n\n");
+            }
+            catch
+            {
+                // Logging must never throw from here.
+            }
+        };
     }
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)

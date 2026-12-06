@@ -18,6 +18,7 @@ public sealed partial class SftpPickerView : UserControl
         Tab = tab;
         Side = side;
         InitializeComponent();
+        SftpUi.NameRows<NetKitty.Core.Ffi.HostRecord>(HostList, host => host.Label);
         Loaded += (_, _) =>
         {
             Refresh();

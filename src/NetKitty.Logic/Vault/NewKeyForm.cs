@@ -98,7 +98,7 @@ public sealed partial class NewKeyForm : ObservableObject
         checking?.Cancel();
         Facts = null;
         Checked = false;
-        var key = PrivateKey;
+        var key = LineEnds.Unix(PrivateKey);
         var phrase = Passphrase.Length == 0 ? null : Passphrase;
         if (key.Trim().Length == 0) return;
         var mine = checking = new CancellationTokenSource();
@@ -135,7 +135,7 @@ public sealed partial class NewKeyForm : ObservableObject
         {
             try
             {
-                var id = vault.ImportKey(name, PrivateKey, Passphrase.Length == 0 ? null : Passphrase);
+                var id = vault.ImportKey(name, LineEnds.Unix(PrivateKey), Passphrase.Length == 0 ? null : Passphrase);
                 Forget();
                 return id;
             }

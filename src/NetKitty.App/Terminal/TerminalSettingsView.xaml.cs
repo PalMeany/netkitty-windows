@@ -33,7 +33,7 @@ public sealed partial class TerminalSettingsView : UserControl
 
     TerminalSettings Settings => hub.Settings;
 
-    Brush Res(string key) => (Brush)Application.Current.Resources[key];
+    Brush Res(string key) => global::NetKitty.App.Shell.ThemeBrushes.Get(key);
 
     void Build()
     {

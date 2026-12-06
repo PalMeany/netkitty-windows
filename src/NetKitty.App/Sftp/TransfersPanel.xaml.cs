@@ -19,16 +19,20 @@ public sealed partial class TransfersPanel : UserControl
     }
     TransferQueue queue = new();
 
-    public TransfersPanel() => InitializeComponent();
+    public TransfersPanel()
+    {
+        InitializeComponent();
+        SftpUi.NameRows<TransferItem>(TransferList, item => item.DisplayName);
+    }
 
     public static Visibility AnyActive(int count) => count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
-    public static Brush StatusBrush(TransferState state) => (Brush)Application.Current.Resources[state switch
+    public static Brush StatusBrush(TransferState state) => global::NetKitty.App.Shell.ThemeBrushes.Get(state switch
     {
         TransferState.Finished => "NkAccentSuccessBrush",
         TransferState.Failed => "NkAccentDangerBrush",
         _ => "NkTextSecondaryBrush",
-    }];
+    });
 
     void OnCancelItem(object sender, RoutedEventArgs e) => ((sender as FrameworkElement)?.Tag as TransferItem)?.Cancel();
     void OnCancelAll(object sender, RoutedEventArgs e) => Queue.CancelAll();

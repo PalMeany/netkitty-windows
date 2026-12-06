@@ -124,9 +124,11 @@ public sealed partial class MainWindow : Window
     void UpdateDragRegions()
     {
         if (Root.XamlRoot is null) return;
+        // Minimized, the window has nothing to lay out, and its insets are not to be trusted.
+        if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized }) return;
         var scale = Root.XamlRoot.RasterizationScale;
-        CaptionColumn.Width = new GridLength(AppWindow.TitleBar.RightInset / scale);
-        LeftInsetColumn.Width = new GridLength(AppWindow.TitleBar.LeftInset / scale);
+        if (TitleBarInsets.Column(AppWindow.TitleBar.RightInset, scale) is { } right) CaptionColumn.Width = new GridLength(right);
+        if (TitleBarInsets.Column(AppWindow.TitleBar.LeftInset, scale) is { } left) LeftInsetColumn.Width = new GridLength(left);
         var rects = new List<RectInt32>();
         foreach (var element in new FrameworkElement[] { TabStrip, TitleTools })
         {
@@ -193,8 +195,8 @@ public sealed partial class MainWindow : Window
 
     void PaintPinned(Button button, bool isSelected)
     {
-        button.Background = (Brush)Application.Current.Resources[isSelected ? "NkBgSelectedBrush" : "NkBgHoverBrush"];
-        button.Foreground = (Brush)Application.Current.Resources[isSelected ? "NkTextPrimaryBrush" : "NkTextSecondaryBrush"];
+        button.Background = global::NetKitty.App.Shell.ThemeBrushes.Get(isSelected ? "NkBgSelectedBrush" : "NkBgHoverBrush");
+        button.Foreground = global::NetKitty.App.Shell.ThemeBrushes.Get(isSelected ? "NkTextPrimaryBrush" : "NkTextSecondaryBrush");
         AutomationSelection.Set(button, isSelected);
     }
 
@@ -292,7 +294,7 @@ public sealed partial class MainWindow : Window
         SyncGlyph.Visibility = Visibility.Visible;
         var failed = Model.Sync.LastError is not null;
         SyncGlyph.Glyph = failed ? "" : Model.Sync.IsSyncing ? "" : "";
-        SyncGlyph.Foreground = (Brush)Application.Current.Resources[failed ? "NkAccentWarningBrush" : "NkTextSecondaryBrush"];
+        SyncGlyph.Foreground = global::NetKitty.App.Shell.ThemeBrushes.Get(failed ? "NkAccentWarningBrush" : "NkTextSecondaryBrush");
         ToolTipService.SetToolTip(VaultsTabButton, Model.Sync.LastError ?? (Model.Sync.IsSyncing ? "Syncing…" : "Synced"));
     }
 

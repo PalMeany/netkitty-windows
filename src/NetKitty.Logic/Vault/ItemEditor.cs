@@ -37,7 +37,7 @@ public abstract partial class ItemEditor : ObservableObject
     /// A field changed: save once typing pauses.
     protected void Edited()
     {
-        if (Loading || IsReadOnly) return;
+        if (Loading || IsReadOnly || IsRemoved) return;
         debouncer.Schedule(SaveNow);
     }
 
@@ -45,8 +45,13 @@ public abstract partial class ItemEditor : ObservableObject
     public void Flush()
     {
         debouncer.Cancel();
+        if (IsRemoved) return;
         SaveNow();
     }
+
+    /// The inspector closes or turns to another item: save what is pending. The host editor
+    /// also turns typed credentials into an identity then, as the Mac does on leaving a host.
+    public virtual void Leave() => Flush();
 
     /// Drops what is pending without saving it: after Delete.
     public void Discard() => debouncer.Cancel();
@@ -55,9 +60,13 @@ public abstract partial class ItemEditor : ObservableObject
     public bool Remove()
     {
         Discard();
-        if (ItemId is not { } id) return true;
-        return Attempt(() => Vault.Delete(id));
+        if (ItemId is not { } id) return IsRemoved = true;
+        return IsRemoved = Attempt(() => Vault.Delete(id));
     }
+
+    /// Removed: nothing is saved any more. The inspector closes after Remove, and closing
+    /// flushes; that wrote the item back, so removing a host from its inspector kept it.
+    public bool IsRemoved { get; private set; }
 
     protected bool Attempt(Action action)
     {

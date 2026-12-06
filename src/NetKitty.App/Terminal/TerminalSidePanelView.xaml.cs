@@ -308,7 +308,7 @@ public sealed partial class TerminalSidePanelView : UserControl
     void FillSnippets(StackPanel list)
     {
         list.Children.Clear();
-        if (Panel.SnippetError is { } error) list.Children.Add(new TextBlock { Text = error, Foreground = (Brush)Application.Current.Resources["NkAccentDangerBrush"], TextWrapping = TextWrapping.Wrap });
+        if (Panel.SnippetError is { } error) list.Children.Add(new TextBlock { Text = error, Foreground = global::NetKitty.App.Shell.ThemeBrushes.Get("NkAccentDangerBrush"), TextWrapping = TextWrapping.Wrap });
         if (!Panel.HasSnippets)
         {
             list.Children.Add(Empty("", "Create snippets from your commands", "Keep the commands you use most and run them in one click."));
@@ -401,7 +401,7 @@ public sealed partial class TerminalSidePanelView : UserControl
         page.Children.Add(name);
         page.Children.Add(script);
         page.Children.Add(package);
-        if (Panel.SnippetError is { } error) page.Children.Add(new TextBlock { Text = error, Foreground = (Brush)Application.Current.Resources["NkAccentDangerBrush"], TextWrapping = TextWrapping.Wrap });
+        if (Panel.SnippetError is { } error) page.Children.Add(new TextBlock { Text = error, Foreground = global::NetKitty.App.Shell.ThemeBrushes.Get("NkAccentDangerBrush"), TextWrapping = TextWrapping.Wrap });
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
         buttons.Children.Add(Chip("Cancel", "snippetCancel", false, () => { editing = null; drawn = null; Refresh(); }));
         buttons.Children.Add(Chip("Save", "snippetSave", true, () =>
@@ -582,7 +582,7 @@ public sealed partial class TerminalSidePanelView : UserControl
                 status.Children.Add(row);
             }
             if (ai.Error is { } error)
-                status.Children.Add(new TextBlock { Text = error, TextWrapping = TextWrapping.Wrap, Foreground = (Brush)Application.Current.Resources["NkAccentDangerBrush"] });
+                status.Children.Add(new TextBlock { Text = error, TextWrapping = TextWrapping.Wrap, Foreground = global::NetKitty.App.Shell.ThemeBrushes.Get("NkAccentDangerBrush") });
             if (ai.HasCommand)
             {
                 var command = new TextBox

@@ -32,6 +32,7 @@ public sealed partial class FilePaneView : UserControl
         AutomationProperties.SetAutomationId(ActionsButton, model.IsLocal ? "localActions" : "sftpActions");
         AutomationProperties.SetAutomationId(Table, model.IsLocal ? "localTable" : "sftpTable");
         AutomationProperties.SetName(Table, model.IsLocal ? "Files on this PC" : "Files on " + model.Title);
+        SftpUi.NameRows<FileEntry>(Table, entry => entry.DisplayName);
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
     }
@@ -116,7 +117,8 @@ public sealed partial class FilePaneView : UserControl
     IReadOnlyList<FileEntry> Selected => Model.Selection;
 
     /// A resource of this view, or else of the app (the tokens and brushes).
-    object Res(string key) => Resources.TryGetValue(key, out var value) ? value : Application.Current.Resources[key];
+    object Res(string key) => Resources.TryGetValue(key, out var value) ? value
+        : key.EndsWith("Brush", StringComparison.Ordinal) ? global::NetKitty.App.Shell.ThemeBrushes.Get(key) : Application.Current.Resources[key];
 
     // Path bar
 

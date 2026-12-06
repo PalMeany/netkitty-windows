@@ -308,7 +308,8 @@ static class Nk
         };
         Paint(button, "NkBgSidebarBrush", "NkBgHoverBrush", "NkTextPrimaryBrush");
         button.Click += (_, _) => action();
-        return button.Id(id);
+        // A glyph and a label inside a panel give the button no UIA name of its own.
+        return button.Id(id).Named(text);
     }
 
     /// A glyph alone, as `NKIconButtonStyle`.
@@ -363,7 +364,7 @@ static class Nk
         split.Resources["SplitButtonBackgroundPressed"] = B("NkBgHoverBrush");
         split.Resources["SplitButtonForegroundPointerOver"] = B("NkTextPrimaryBrush");
         split.Click += (_, _) => action();
-        return split.Id(id);
+        return split.Id(id).Named(text);
     }
 
     public static MenuFlyoutItem Item(string text, Action action, string? glyph = null, bool enabled = true, bool danger = false)
@@ -512,7 +513,38 @@ static class Nk
         box.Resources["TextControlPlaceholderForegroundFocused"] = B("NkTextTertiaryBrush");
         box.Resources["TextControlPlaceholderForegroundPointerOver"] = B("NkTextTertiaryBrush");
         box.Resources["TextControlSelectionHighlightColor"] = B("NkAccentFillBrush");
+        HideDeleteButton(box);
         return box;
+    }
+
+    /// Takes out the TextBox's own ✕ (its template's DeleteButton). Bare boxes sit in rows
+    /// that draw their own chrome, and the search rows have a clear button of their own, so
+    /// the built-in one showed as a second ✕ while the box had focus. The visual states only
+    /// toggle its Visibility, so a zero width keeps it out for good.
+    public static void HideDeleteButton(TextBox box)
+    {
+        box.Loaded += (_, _) =>
+        {
+            if (FindNamed(box, "DeleteButton") is not Button delete) return;
+            delete.Width = 0;
+            delete.MinWidth = 0;
+            delete.Margin = T(0);
+            delete.Opacity = 0;
+            delete.IsHitTestVisible = false;
+            delete.IsTabStop = false;
+            AutomationProperties.SetAccessibilityView(delete, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+        };
+    }
+
+    static FrameworkElement? FindNamed(DependencyObject root, string name)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is FrameworkElement fe && fe.Name == name) return fe;
+            if (FindNamed(child, name) is { } found) return found;
+        }
+        return null;
     }
 
     /// Runs on Enter in a text box.

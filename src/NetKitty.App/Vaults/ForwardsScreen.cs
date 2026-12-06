@@ -349,7 +349,9 @@ sealed class ForwardInspector
     {
         var grid = new Grid { Height = 110, Margin = Nk.T(0, Nk.SpaceXs) };
         for (var i = 0; i < 5; i++)
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = i % 2 == 0 ? new GridLength(82) : new GridLength(1, GridUnitType.Star) });
+            // Nodes 68 wide: at 82 the links between them had about 12 px in the inspector
+            // and their label ("SSH") was cut to "S…".
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = i % 2 == 0 ? new GridLength(68) : new GridLength(1, GridUnitType.Star), MinWidth = i % 2 == 0 ? 0 : 24 });
         for (var i = 0; i < diagram.Nodes.Count; i++)
         {
             var node = diagram.Nodes[i];
@@ -396,6 +398,10 @@ sealed class ForwardInspector
             arrow.HorizontalAlignment = diagram.FlowsRight ? HorizontalAlignment.Right : HorizontalAlignment.Left;
             var label = Nk.Text(link.Label, Nk.FontMicro, "NkTextSecondaryBrush");
             label.HorizontalAlignment = HorizontalAlignment.Center;
+            // The label may run past its short line, as on the Mac, rather than be trimmed.
+            label.TextTrimming = TextTrimming.None;
+            label.TextWrapping = TextWrapping.NoWrap;
+            label.Margin = Nk.T(-20, 0, -20, 0);
             label.VerticalAlignment = VerticalAlignment.Top;
             var cell = new Grid { Height = 44, VerticalAlignment = VerticalAlignment.Top, Margin = Nk.T(2, 0) };
             cell.Children.Add(line);

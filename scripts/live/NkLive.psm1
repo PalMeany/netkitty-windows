@@ -53,6 +53,7 @@ public static class Native {
     [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
     [DllImport("user32.dll")] static extern bool GetWindowPlacement(IntPtr hwnd, ref WINDOWPLACEMENT wp);
     [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr hwnd, IntPtr hdc, uint flags);
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
     [DllImport("user32.dll")] static extern bool IsWindow(IntPtr hwnd);
     [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hwnd);
     [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr hwnd, int cmd);
@@ -84,6 +85,13 @@ public static class Native {
         return pi.dwProcessId;
     }
 
+    // Our UI Automation actions. An Invoke registers as input with Windows (GetLastInputInfo),
+    // so NkLiveNormal's owner watch must know which input was ours.
+    public static volatile bool InAction;
+    public static uint LastAction;
+    public static void BeginAction() { InAction = true; }
+    public static void EndAction() { LastAction = (uint)Environment.TickCount; InAction = false; }
+
     // Safety net only: minimizes without activating. Never restores.
     public static void MinimizeNoActivate(IntPtr hwnd) { ShowWindowAsync(hwnd, SW_SHOWMINNOACTIVE); }
 
@@ -95,6 +103,9 @@ public static class Native {
         wp.length = Marshal.SizeOf(typeof(WINDOWPLACEMENT));
         if (!GetWindowPlacement(hwnd, ref wp)) return "GetWindowPlacement failed";
         int w = wp.normal.Right - wp.normal.Left, h = wp.normal.Bottom - wp.normal.Top;
+        RECT now;
+        // A shown window (normal mode) is captured at its real size, maximized included.
+        if (!IsIconic(hwnd) && GetWindowRect(hwnd, out now)) { w = now.Right - now.Left; h = now.Bottom - now.Top; }
         if (w <= 0 || h <= 0) return "the window has no size";
         using (var bmp = new Bitmap(w, h, PixelFormat.Format32bppArgb)) {
             using (var g = Graphics.FromImage(bmp)) {
@@ -217,6 +228,7 @@ public static class Guard {
 $script:Process = $null
 $script:Window = $null
 $script:Hwnd = [IntPtr]::Zero
+$script:MainHwnd = [IntPtr]::Zero
 $AE = [System.Windows.Automation.AutomationElement]
 $TS = [System.Windows.Automation.TreeScope]
 
@@ -249,8 +261,17 @@ function Start-NetKitty {
     $env:NETKITTY_DATA_DIR = $DataDir
     $env:NETKITTY_LIVE_MINIMIZED = '1'
     $id = [NkLive.Native]::LaunchMinimizedNoActivate($Exe, (Split-Path -Parent $Exe))
-    $script:Process = [System.Diagnostics.Process]::GetProcessById($id)
     Write-NkLog "started NetKitty pid $id minimized, not activated; data $DataDir"
+    return Register-NkProcess -Process ([System.Diagnostics.Process]::GetProcessById($id)) -TimeoutSec $TimeoutSec
+}
+
+<# Waits for the main window of a NetKitty process this run started and drives it from now
+   on. Without -Visible (NkLiveNormal's normal mode only) a window that came up is put back
+   down without activation. #>
+function Register-NkProcess {
+    param([Parameter(Mandatory)] [System.Diagnostics.Process]$Process, [int]$TimeoutSec = 60, [switch]$Visible)
+    $script:Process = $Process
+    $id = $Process.Id
     $deadline = (Get-Date).AddSeconds($TimeoutSec)
     while ((Get-Date) -lt $deadline) {
         if ($script:Process.HasExited) { throw "NetKitty exited with code $($script:Process.ExitCode)" }
@@ -258,19 +279,49 @@ function Start-NetKitty {
         $h = $script:Process.MainWindowHandle
         if ($h -ne [IntPtr]::Zero) {
             $script:Hwnd = $h
-            if (-not [NkLive.Native]::Minimized($h)) {
+            $script:MainHwnd = $h
+            if (-not $Visible -and -not [NkLive.Native]::Minimized($h)) {
                 # A build without NETKITTY_LIVE_MINIMIZED showed itself; put it back down,
                 # without activating anything.
                 [NkLive.Native]::MinimizeNoActivate($h)
                 Write-NkLog 'WARNING: the window was not minimized; minimized it (no activation). The build lacks NETKITTY_LIVE_MINIMIZED?'
             }
             $script:Window = $AE::FromHandle($h)
-            Write-NkLog "window 0x$($h.ToString('X')) minimized=$([NkLive.Native]::Minimized($h)) dpi $([NkLive.Native]::Dpi($h))"
+            Write-NkLog "window 0x$($h.ToString('X')) pid $id minimized=$([NkLive.Native]::Minimized($h)) dpi $([NkLive.Native]::Dpi($h))"
             return $script:Process
         }
         Start-Sleep -Milliseconds 250
     }
     throw "NetKitty showed no window in $TimeoutSec s"
+}
+
+function Get-NkHwnd { return $script:Hwnd }
+
+<# Drives another top-level window of the NetKitty process (the Settings window, a dialog),
+   found by its UIA name, AutomationId or window class; -Main goes back to the main window. #>
+function Select-NkTopWindow {
+    param([string]$Name, [switch]$Main, [int]$TimeoutSec = 10)
+    if (-not $script:Process) { throw 'NetKitty is not running' }
+    if ($Main) {
+        $script:Hwnd = $script:MainHwnd
+        $script:Window = $AE::FromHandle($script:MainHwnd)
+        return $script:Window
+    }
+    $cond = New-Object System.Windows.Automation.PropertyCondition($AE::ProcessIdProperty, $script:Process.Id)
+    $deadline = (Get-Date).AddSeconds($TimeoutSec)
+    do {
+        # Owned windows (a file dialog) may sit under the main window instead of the desktop.
+        $candidates = @($AE::RootElement.FindAll($TS::Children, $cond)) + @($AE::FromHandle($script:MainHwnd).FindAll($TS::Children, $cond))
+        foreach ($w in $candidates) {
+            if ($w.Current.Name -eq $Name -or $w.Current.AutomationId -eq $Name -or $w.Current.ClassName -eq $Name) {
+                $script:Window = $w
+                $script:Hwnd = [IntPtr]$w.Current.NativeWindowHandle
+                return $w
+            }
+        }
+        Start-Sleep -Milliseconds 200
+    } while ((Get-Date) -lt $deadline)
+    throw "no NetKitty window '$Name'"
 }
 
 function Get-NkWindow {
@@ -285,11 +336,31 @@ function Find-NkElement {
     $deadline = (Get-Date).AddSeconds($TimeoutSec)
     do {
         $found = (Get-NkWindow).FindFirst($TS::Descendants, $cond)
+        if (-not $found) { $found = Find-NkInControlView $Id }
         if ($found) { return $found }
         Start-Sleep -Milliseconds 200
     } while ((Get-Date) -lt $deadline)
     if ($Optional) { return $null }
     throw "no element with AutomationId '$Id'"
+}
+
+<# FindFirst missed elements next to a WebView2 being created (the host-key prompt) that the
+   control view walk sees: walk it as a fallback. #>
+function Find-NkInControlView([string]$Id, [int]$Depth = 40) {
+    $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
+    $stack = New-Object System.Collections.Stack
+    $stack.Push(@((Get-NkWindow), 0))
+    while ($stack.Count -gt 0) {
+        $item = $stack.Pop(); $el = $item[0]; $level = $item[1]
+        try { if ($el.Current.AutomationId -eq $Id) { return $el } } catch { continue }
+        if ($level -ge $Depth) { continue }
+        try { $child = $walker.GetFirstChild($el) } catch { $child = $null }
+        while ($child) {
+            $stack.Push(@($child, ($level + 1)))
+            try { $child = $walker.GetNextSibling($child) } catch { $child = $null }
+        }
+    }
+    return $null
 }
 
 function Find-NkElementByName {
@@ -310,19 +381,25 @@ function Get-NkPattern($Element, $Pattern) {
     return $null
 }
 
+<# Runs a UIA action (a pattern call) marked as ours, for the owner watch in normal mode. #>
+function Use-NkUia([Parameter(Mandatory)] [scriptblock]$Action) {
+    [NkLive.Native]::BeginAction()
+    try { & $Action } finally { [NkLive.Native]::EndAction() }
+}
+
 <# Operates an element through a UIA pattern: Invoke, else Toggle, SelectionItem or
    ExpandCollapse. Never focuses it. #>
 function Invoke-NkElement {
     param([Parameter(Mandatory)] [string]$Id, [int]$TimeoutSec = 10)
     $e = Find-NkElement -Id $Id -TimeoutSec $TimeoutSec
     $p = Get-NkPattern $e ([System.Windows.Automation.InvokePattern]::Pattern)
-    if ($p) { $p.Invoke(); Write-NkLog "invoke $Id"; return }
+    if ($p) { Use-NkUia { $p.Invoke() }; Write-NkLog "invoke $Id"; return }
     $p = Get-NkPattern $e ([System.Windows.Automation.TogglePattern]::Pattern)
-    if ($p) { $p.Toggle(); Write-NkLog "toggle $Id"; return }
+    if ($p) { Use-NkUia { $p.Toggle() }; Write-NkLog "toggle $Id"; return }
     $p = Get-NkPattern $e ([System.Windows.Automation.SelectionItemPattern]::Pattern)
-    if ($p) { $p.Select(); Write-NkLog "select $Id"; return }
+    if ($p) { Use-NkUia { $p.Select() }; Write-NkLog "select $Id"; return }
     $p = Get-NkPattern $e ([System.Windows.Automation.ExpandCollapsePattern]::Pattern)
-    if ($p) { $p.Expand(); Write-NkLog "expand $Id"; return }
+    if ($p) { Use-NkUia { $p.Expand() }; Write-NkLog "expand $Id"; return }
     throw "'$Id' supports no Invoke, Toggle, SelectionItem or ExpandCollapse pattern"
 }
 
@@ -333,7 +410,7 @@ function Set-NkValue {
     $e = Find-NkElement -Id $Id -TimeoutSec $TimeoutSec
     $p = Get-NkPattern $e ([System.Windows.Automation.ValuePattern]::Pattern)
     if (-not $p) { throw "'$Id' has no ValuePattern" }
-    $p.SetValue($Value)
+    Use-NkUia { $p.SetValue($Value) }
     Write-NkLog ("set $Id = " + $(if ($Secret) { '(hidden)' } else { "'$Value'" }))
 }
 
@@ -435,6 +512,6 @@ function Clear-NkSecrets([Parameter(Mandatory)] [string]$DataDir) {
     Write-NkLog "cleared $n credential(s) under $ns/"
 }
 
-Export-ModuleMember -Function Write-NkLog, Get-NkForeground, Start-NkForegroundWatch, Stop-NkForegroundWatch,
-    Start-NetKitty, Get-NkWindow, Find-NkElement, Find-NkElementByName, Invoke-NkElement, Set-NkValue,
+Export-ModuleMember -Function Use-NkUia, Write-NkLog, Get-NkForeground, Start-NkForegroundWatch, Stop-NkForegroundWatch,
+    Start-NetKitty, Register-NkProcess, Get-NkHwnd, Select-NkTopWindow, Get-NkWindow, Find-NkElement, Find-NkElementByName, Invoke-NkElement, Set-NkValue,
     Get-NkValue, Wait-NkElement, Get-NkTree, Save-NkWindowPng, Stop-NetKitty, Get-NkSecretNamespace, Clear-NkSecrets

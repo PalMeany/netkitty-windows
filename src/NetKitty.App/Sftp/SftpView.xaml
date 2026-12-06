@@ -16,11 +16,11 @@
             <ColumnDefinition Width="1" />
             <ColumnDefinition Width="*" MinWidth="320" />
         </Grid.ColumnDefinitions>
-        <ContentControl x:Name="LeftHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
-                        IsTabStop="False" AutomationProperties.AutomationId="sftpLeftPane" />
+        <local:PaneHost x:Name="LeftHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
+                        IsTabStop="False" AutomationProperties.AutomationId="sftpLeftPane" AutomationProperties.Name="Left pane" />
         <Border Grid.Column="1" Background="{ThemeResource NkBorderSubtleBrush}" />
-        <ContentControl x:Name="RightHost" Grid.Column="2" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
-                        IsTabStop="False" AutomationProperties.AutomationId="sftpRightPane" />
+        <local:PaneHost x:Name="RightHost" Grid.Column="2" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
+                        IsTabStop="False" AutomationProperties.AutomationId="sftpRightPane" AutomationProperties.Name="Right pane" />
         <Border Grid.Row="1" Grid.ColumnSpan="3" Height="1" Background="{ThemeResource NkBorderSubtleBrush}"
                 Visibility="{x:Bind Model.Transfers.HasItems, Mode=OneWay}" />
         <local:TransfersPanel x:Name="Transfers" Grid.Row="2" Grid.ColumnSpan="3"

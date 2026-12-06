@@ -52,6 +52,27 @@ public class KeysTests : IDisposable
     }
 
     [Theory]
+    [InlineData("\r")]   // what a WinUI multi-line TextBox hands back
+    [InlineData("\r\n")] // a file saved on Windows
+    public async Task ReadsAndImportsAKeyWithWindowsLineEnds(string lineEnd)
+    {
+        var made = f.Vault.SshKey(f.Vault.GenerateKey("made"))!;
+        var form = new NewKeyForm(f.Vault, importing: true, tokensSupported: false) { Label = "pasted" };
+        form.PrivateKey = made.PrivateOpenssh.Replace("\n", lineEnd);
+        await form.Checking();
+        Assert.NotNull(form.Facts);
+        Assert.False(form.StatusIsProblem);
+        var id = await form.Save();
+        Assert.Equal(made.FingerprintSha256, f.Vault.SshKey(id)!.FingerprintSha256);
+    }
+
+    [Theory]
+    [InlineData("a\rb\r", "a\nb\n")]
+    [InlineData("a\r\nb", "a\nb")]
+    [InlineData("a\nb", "a\nb")]
+    public void LineEndsBecomeUnix(string text, string expected) => Assert.Equal(expected, LineEnds.Unix(text));
+
+    [Theory]
     [InlineData("-----BEGIN OPENSSH PRIVATE KEY-----\nabc", PrivateKeyFormat.OpenSsh)]
     [InlineData("-----BEGIN RSA PRIVATE KEY-----\nabc", PrivateKeyFormat.Pkcs1)]
     [InlineData("-----BEGIN ENCRYPTED PRIVATE KEY-----\r\nabc", PrivateKeyFormat.Pkcs8)]

@@ -172,3 +172,12 @@ public static class RecordEquality
         a is null || b is null ? ReferenceEquals(a, b)
             : JsonSerializer.Serialize(a) == JsonSerializer.Serialize(b);
 }
+
+/// Line ends as the core and OpenSSH expect them.
+public static class LineEnds
+{
+    /// `\n` only. A WinUI multi-line TextBox keeps line breaks as a bare `\r`, so a key pasted
+    /// into it read as one long line and failed ("Can’t read this OpenSSH key"); a file saved
+    /// on Windows brings `\r\n`.
+    public static string Unix(string text) => text.Replace("\r\n", "\n").Replace('\r', '\n');
+}

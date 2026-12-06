@@ -35,7 +35,7 @@ static class SftpDialogs
         Text = text,
         TextWrapping = TextWrapping.WrapWholeWords,
         IsTextSelectionEnabled = true,
-        Foreground = (Brush)Application.Current.Resources[brush],
+        Foreground = global::NetKitty.App.Shell.ThemeBrushes.Get(brush),
     };
 
     public static async Task Alert(XamlRoot root, string message, string title = "Something went wrong")
@@ -64,7 +64,7 @@ static class SftpDialogs
     static Style DangerButtonStyle()
     {
         var style = new Style(typeof(Button)) { BasedOn = (Style)Application.Current.Resources["DefaultButtonStyle"] };
-        style.Setters.Add(new Setter(Control.ForegroundProperty, Application.Current.Resources["NkAccentDangerBrush"]));
+        style.Setters.Add(new Setter(Control.ForegroundProperty, global::NetKitty.App.Shell.ThemeBrushes.Get("NkAccentDangerBrush")));
         return style;
     }
 

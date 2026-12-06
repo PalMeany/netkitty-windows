@@ -164,10 +164,19 @@ public sealed partial class VaultsView : UserControl, IInspectorHost
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.Children.Add(column);
         // The shell's sync footer: state, Sync now, a session that ended.
+        // As on the Mac: a hairline above it, inset like the sidebar's items.
         var foot = footer ??= new NetKitty.App.Shell.SyncFooter(app);
-        if (foot.Parent is Panel old) old.Children.Remove(foot);
-        Grid.SetRow(foot, 1);
-        root.Children.Add(foot);
+        if (foot.Parent is Border old) old.Child = null;
+        var footFrame = new Border
+        {
+            Child = foot,
+            BorderBrush = Nk.B("NkBorderSubtleBrush"),
+            BorderThickness = Nk.T(0, 1, 0, 0),
+            Margin = Nk.T(Nk.SpaceSm, 0, Nk.SpaceSm, 0),
+            Padding = Nk.T(Nk.SpaceSm, Nk.SpaceSm, Nk.SpaceSm, Nk.SpaceMd),
+        };
+        Grid.SetRow(footFrame, 1);
+        root.Children.Add(footFrame);
         sidebarHost.Child = root.Id("vaultSidebar");
     }
 
@@ -263,7 +272,7 @@ public sealed partial class VaultsView : UserControl, IInspectorHost
 
     public void Open(string key, FrameworkElement panel, ItemEditor? editor = null)
     {
-        if (openEditor is not null && !ReferenceEquals(openEditor, editor)) openEditor.Flush();
+        if (openEditor is not null && !ReferenceEquals(openEditor, editor)) openEditor.Leave();
         openEditor = editor;
         openKey = key;
         inspectorHost.Child = panel;
@@ -274,7 +283,7 @@ public sealed partial class VaultsView : UserControl, IInspectorHost
 
     public void Close()
     {
-        openEditor?.Flush();
+        openEditor?.Leave();
         openEditor = null;
         openKey = null;
         inspectorHost.Child = null;

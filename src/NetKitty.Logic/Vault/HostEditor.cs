@@ -242,6 +242,15 @@ public sealed partial class HostEditor : ItemEditor
 
     public override void SaveNow() => Save(credentials: false);
 
+    /// Leaving the host (the inspector closes, another card is opened) finishes the
+    /// credentials too: a username typed without Return was lost before.
+    public override void Leave()
+    {
+        Discard();
+        if (IsRemoved) return;
+        Save(credentials: true);
+    }
+
     /// Return in a credential field, a key picked: the credentials become an identity now.
     public void CommitCredentials()
     {

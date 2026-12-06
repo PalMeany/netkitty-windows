@@ -19,7 +19,7 @@ public sealed class UnavailableView : Grid
         panel.Children.Add(new FontIcon
         {
             Glyph = "", FontSize = 36, HorizontalAlignment = HorizontalAlignment.Center,
-            Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["NkAccentWarningBrush"],
+            Foreground = global::NetKitty.App.Shell.ThemeBrushes.Get("NkAccentWarningBrush"),
         });
         panel.Children.Add(new TextBlock
         {

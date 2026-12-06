@@ -177,7 +177,7 @@ public sealed partial class TerminalView : UserControl
         var name = new TextBox { Text = Model.SuggestedWorkspaceName, SelectionStart = 0 };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(name, "workspaceName");
         name.SelectAll();
-        var error = new TextBlock { Foreground = (Brush)Application.Current.Resources["NkAccentDangerBrush"], TextWrapping = TextWrapping.Wrap };
+        var error = new TextBlock { Foreground = global::NetKitty.App.Shell.ThemeBrushes.Get("NkAccentDangerBrush"), TextWrapping = TextWrapping.Wrap };
         var dialog = new ContentDialog
         {
             XamlRoot = XamlRoot,
@@ -234,7 +234,7 @@ public sealed partial class TerminalView : UserControl
             }
             e.AcceptedOperation = DataPackageOperation.Move;
             e.DragUIOverride.Caption = drop.Target.IsCenter ? "Swap Panes" : $"Split {drop.Target.Edge}";
-            Panes.ShowDrop(drop.Target.Highlight(drop.Frame), (Brush)Application.Current.Resources["NkAccentPrimaryBrush"]);
+            Panes.ShowDrop(drop.Target.Highlight(drop.Frame), global::NetKitty.App.Shell.ThemeBrushes.Get("NkAccentPrimaryBrush"));
         }
         finally
         {
