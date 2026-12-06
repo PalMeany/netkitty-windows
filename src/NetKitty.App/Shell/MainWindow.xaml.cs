@@ -210,7 +210,7 @@ public sealed partial class MainWindow : Window
         }
         foreach (var (id, element) in views)
             element.Visibility = id == tab.Id ? Visibility.Visible : Visibility.Collapsed;
-        if (view is Control control) control.Focus(FocusState.Programmatic);
+        LiveMode.Focus(view as Control);
     }
 
     UIElement CreateView(TabItem tab)

@@ -18,7 +18,7 @@ public sealed partial class WelcomeView : UserControl
         {
             if (e.PropertyName == nameof(AppModel.Status)) ServerText.Text = model.ServerUrl;
         };
-        Loaded += (_, _) => CreateButton.Focus(FocusState.Programmatic);
+        Loaded += (_, _) => LiveMode.Focus(CreateButton);
     }
 
     async void OnCreateClick(object sender, RoutedEventArgs e)

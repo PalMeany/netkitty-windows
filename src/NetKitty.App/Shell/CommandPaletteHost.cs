@@ -129,7 +129,7 @@ public sealed class CommandPaletteHost
         field.Text = "";
         host.Visibility = Visibility.Visible;
         Render();
-        field.Focus(FocusState.Programmatic);
+        LiveMode.Focus(field);
     }
 
     public void Close()
@@ -146,7 +146,7 @@ public sealed class CommandPaletteHost
         if (model is null) return;
         model.SwitchMode(mode);
         field.Text = "";
-        field.Focus(FocusState.Programmatic);
+        LiveMode.Focus(field);
     }
 
     void OnModelChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)

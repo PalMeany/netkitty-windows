@@ -67,7 +67,7 @@ public partial class App : Application
             settingsWindow?.Close();
             Model.Dispose();
         };
-        MainWindow.Activate();
+        LiveMode.Show(MainWindow);
     }
 
     /// Settings is a window of its own, as on the Mac. One at a time.
@@ -77,8 +77,11 @@ public partial class App : Application
         {
             settingsWindow = new SettingsWindow(Model);
             settingsWindow.Closed += (_, _) => settingsWindow = null;
+            if (section is not null) settingsWindow.Show(section);
+            LiveMode.Show(settingsWindow);
+            return;
         }
         if (section is not null) settingsWindow.Show(section);
-        settingsWindow.Activate();
+        LiveMode.Bring(settingsWindow);
     }
 }

@@ -76,7 +76,7 @@ public sealed class Sheets
         if (content is FrameworkElement element)
             element.Loaded += (_, _) =>
             {
-                if (FocusManager.FindFirstFocusableElement(card) is Control first) first.Focus(FocusState.Programmatic);
+                LiveMode.Focus(FocusManager.FindFirstFocusableElement(card) as Control);
             };
     }
 

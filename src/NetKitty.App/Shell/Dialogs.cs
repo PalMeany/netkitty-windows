@@ -55,7 +55,7 @@ public static class Dialogs
             CloseButtonText = "Cancel",
             DefaultButton = ContentDialogButton.Primary,
         };
-        box.Loaded += (_, _) => box.Focus(FocusState.Programmatic);
+        box.Loaded += (_, _) => LiveMode.Focus(box);
         return await Show(dialog) == ContentDialogResult.Primary ? box.Text : null;
     }
 

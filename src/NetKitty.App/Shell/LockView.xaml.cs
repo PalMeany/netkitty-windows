@@ -22,7 +22,7 @@ public sealed partial class LockView : UserControl
             model.PropertyChanged -= OnModelChanged;
             model.PropertyChanged += OnModelChanged;
             Update();
-            UnlockButton.Focus(FocusState.Programmatic);
+            LiveMode.Focus(UnlockButton);
         };
         // Enter unlocks, as the default button does on the Mac.
         KeyDown += (_, e) =>

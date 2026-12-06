@@ -145,7 +145,7 @@ public sealed class AccountSettingsPage : UserControl, IDisposable
     /// Credential flows run over the main window, which holds their pending state.
     void Present(CredentialFlow flow)
     {
-        App.MainWindow?.Activate();
+        LiveMode.Bring(App.MainWindow);
         app.Present(flow);
     }
 
