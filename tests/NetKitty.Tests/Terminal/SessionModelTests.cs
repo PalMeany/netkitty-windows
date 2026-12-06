@@ -286,6 +286,52 @@ public class SessionModelTests
         await started;
     });
 
+    [Fact]
+    public void EachAttemptIsInTheLogsSection() => UiLoop.Run(async () =>
+    {
+        var (pool, connector, _) = MakePool();
+        var history = new ConnectionHistory(null);
+        pool.History = new ConnectionHistoryAttempts(history);
+        var pane = Pane(pool, out _);
+        await pane.Start();
+        var record = Assert.Single(history.Records);
+        Assert.Equal("web-1", record.HostLabel);
+        Assert.Equal(ConnectionOutcome.Connected, record.Outcome);
+        Assert.Contains(ConnectionChannel.Shell, record.Channels);
+        pane.Close();
+        await UiLoop.Until(() => history.Records[0].Outcome == ConnectionOutcome.Disconnected);
+
+        connector.Fail = new CoreException.Network("timed out");
+        await Pool2(pool).Start();
+        Assert.Equal(ConnectionOutcome.Failed, history.Records[0].Outcome);
+        static TerminalSessionModel Pool2(ConnectionPool pool) => pool.NewPane("h1", "web-1");
+    });
+
+    [Fact]
+    public void RecordingKeepsOutputFromItsStartOnly() => UiLoop.Run(async () =>
+    {
+        var dir = Directory.CreateTempSubdirectory("nk-rec-").FullName;
+        try
+        {
+            var (pool, connector, _) = MakePool();
+            var pane = Pane(pool, out var screen);
+            await pane.Start();
+            var channel = connector.Links[0].Channels[0];
+            channel.Output.OnOutput(Encoding.UTF8.GetBytes("before\r\n"));
+            await UiLoop.Until(() => screen.Text.Length > 0);
+            var recorder = new SessionRecorder(dir, "web-1", plainText: true);
+            pane.StartRecording(recorder);
+            channel.Output.OnOutput(Encoding.UTF8.GetBytes("\u001b[1mafter\u001b[0m\r\n"));
+            await UiLoop.Until(() => screen.Text.Contains("after"));
+            pane.StopRecording();
+            await recorder.WhenWritten();
+            await UiLoop.Until(() => pane.RecordingFile is not null);
+            Assert.False(pane.IsRecording);
+            Assert.Equal("after\n", File.ReadAllText(pane.RecordingFile!));
+        }
+        finally { Directory.Delete(dir, true); }
+    });
+
     // ---- Tabs ----
 
     [Fact]
@@ -458,21 +504,4 @@ public class SessionModelTests
         Assert.Null(pool.DirectLabel("h1"));
     }
 
-    [Fact]
-    public void SnippetBytesPressReturnOnlyWhenRun()
-    {
-        Assert.Equal("a\rb", Encoding.UTF8.GetString(ConnectionPool.SnippetBytes("a\r\nb\n\n", run: false)));
-        Assert.Equal("a\rb\r", Encoding.UTF8.GetString(ConnectionPool.SnippetBytes("a\nb", run: true)));
-    }
-
-    [Fact]
-    public void CodecsAreOnlyForOneByteCharsets()
-    {
-        Assert.Null(TerminalCodec.For(null));
-        Assert.Null(TerminalCodec.For("UTF-8"));
-        Assert.Null(TerminalCodec.For("no-such-charset"));
-        Assert.Null(TerminalCodec.For("Shift_JIS"));
-        Assert.Equal("Ж", Encoding.UTF8.GetString(TerminalCodec.For("CP866")!.Decode([0x86])));
-        Assert.Equal("?", Encoding.UTF8.GetString(TerminalCodec.For("ISO-8859-1")!.Encode(Encoding.UTF8.GetBytes("Ж"))));
-    }
 }

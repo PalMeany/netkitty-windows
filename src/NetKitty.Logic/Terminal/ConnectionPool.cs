@@ -78,16 +78,7 @@ public sealed partial class ConnectionPool : ObservableObject
         if (host.StartupSnippetId is not { } id) return null;
         var script = Vault.Snippets().FirstOrDefault(s => s.Id == id)?.Script;
         if (string.IsNullOrWhiteSpace(script)) return null;
-        return SnippetBytes(script, run: true);
-    }
-
-    /// What goes to the shell for a script. Line breaks become carriage returns, as typed
-    /// keys would. Pasting leaves the last line for the user to finish; running presses Return.
-    public static byte[] SnippetBytes(string script, bool run)
-    {
-        var text = script.Replace("\r\n", "\n").TrimEnd('\n').Replace('\n', '\r');
-        if (run) text += "\r";
-        return System.Text.Encoding.UTF8.GetBytes(text);
+        return SnippetText.Bytes(script, run: true);
     }
 
     // ---- Quick connects ----

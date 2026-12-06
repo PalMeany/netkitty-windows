@@ -55,6 +55,16 @@ public sealed partial class TerminalSessionModel : ObservableObject
     /// The route to use instead of the pool's. Tests set it.
     public Func<string, SessionRoute>? RouteOverride { get; set; }
 
+    /// Writes what the server sends to a file while set: Start Recording, or the host's
+    /// session log setting. Only output, never what is typed.
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(IsRecording))] private SessionRecorder? recorder;
+    /// The log file being written, once it exists.
+    [ObservableProperty] private string? recordingFile;
+    /// Why the log could not be written.
+    [ObservableProperty] private string? recordingError;
+
+    public bool IsRecording => Recorder is not null;
+
     /// Bytes the screen got, after charset decoding: session logs and multiplayer listen here.
     public event Action<byte[]>? OutputTapped;
     /// The pane's size changed: multiplayer sends it to viewers.
@@ -71,7 +81,7 @@ public sealed partial class TerminalSessionModel : ObservableObject
     /// Stops the shell being opened. The core closes whatever arrives after that.
     CancelHandle? openCancel;
     object? ownHistory;
-    TerminalCodec? codec;
+    TerminalTextCodec? codec;
     string? charset;
 
     /// What the view last reported, 80x25 until then.
@@ -100,7 +110,7 @@ public sealed partial class TerminalSessionModel : ObservableObject
         {
             if (charset == value) return;
             charset = value;
-            codec = TerminalCodec.For(value);
+            codec = TerminalTextCodec.Create(value);
         }
     }
 
@@ -307,6 +317,7 @@ public sealed partial class TerminalSessionModel : ObservableObject
         {
             var bytes = codec?.Decode(raw) ?? raw;
             screen.Show(bytes);
+            Recorder?.Append(bytes);
             OutputTapped?.Invoke(bytes);
         },
         closed: status => ShellClosed(status, current),
@@ -391,6 +402,7 @@ public sealed partial class TerminalSessionModel : ObservableObject
     public void Close()
     {
         Disconnect();
+        StopRecording();
         pool.Release(HostId, Id);
         pool.Panes.Remove(this);
         Connection = null;
@@ -531,6 +543,31 @@ public sealed partial class TerminalSessionModel : ObservableObject
         OnPropertyChanged(nameof(EndedLine));
     }
 
+    // ---- Recording output ----
+
+    /// Starts writing output to a new file. Output from before this is not in it.
+    public void StartRecording(SessionRecorder recorder)
+    {
+        StopRecording();
+        RecordingError = null;
+        RecordingFile = null;
+        recorder.OnOpened += path => { if (ReferenceEquals(Recorder, recorder)) RecordingFile = path; };
+        recorder.OnFailed += message =>
+        {
+            if (!ReferenceEquals(Recorder, recorder)) return;
+            RecordingError = message;
+            Recorder = null;
+        };
+        Recorder = recorder;
+    }
+
+    public void StopRecording()
+    {
+        var recorder = Recorder;
+        Recorder = null;
+        if (recorder is not null) _ = recorder.Stop();
+    }
+
     // ---- Bell ----
 
     /// The bell rang. Out of sight, the pane is marked until it is shown. Returns whether to
@@ -587,37 +624,4 @@ public sealed partial class TerminalSessionModel : ObservableObject
     void QueueResize(int cols, int rows) => input?.Writer.TryWrite(c => c.Resize((uint)cols, (uint)rows));
 
     public void TitleChanged(string title) => RemoteTitle = title;
-}
-
-/// Turns a host's one-byte charset into UTF-8 and back. Null for UTF-8. The full list of
-/// charsets the host form offers is `TerminalCharset`.
-public sealed class TerminalCodec
-{
-    readonly System.Text.Encoding encoding;
-
-    TerminalCodec(System.Text.Encoding encoding) => this.encoding = encoding;
-
-    static TerminalCodec()
-    {
-        System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
-    }
-
-    public static TerminalCodec? For(string? charset)
-    {
-        if (string.IsNullOrWhiteSpace(charset) || charset.Equals("UTF-8", StringComparison.OrdinalIgnoreCase)) return null;
-        var name = charset.Equals("CP866", StringComparison.OrdinalIgnoreCase) ? "IBM866" : charset;
-        try
-        {
-            var encoding = System.Text.Encoding.GetEncoding(name,
-                new System.Text.EncoderReplacementFallback("?"), new System.Text.DecoderReplacementFallback("�"));
-            return encoding.IsSingleByte ? new TerminalCodec(encoding) : null;
-        }
-        catch (ArgumentException) { return null; }
-    }
-
-    /// Host bytes to UTF-8. One byte per character, so output split anywhere decodes the same.
-    public byte[] Decode(byte[] raw) => System.Text.Encoding.UTF8.GetBytes(encoding.GetString(raw));
-
-    /// Typed UTF-8 to host bytes. A character the charset lacks becomes `?`.
-    public byte[] Encode(byte[] utf8) => encoding.GetBytes(System.Text.Encoding.UTF8.GetString(utf8));
 }
