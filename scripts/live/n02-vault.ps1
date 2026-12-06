@@ -51,7 +51,7 @@ try {
     }
     Invoke-NkStep 'groups: new group' {
         $s = Find-NkElement -Id 'addHost'; $p = $null
-        [void]$s.TryGetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$p); $p.Expand(); Start-Sleep -Milliseconds 500
+        [void]$s.TryGetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$p); Use-NkUia { $p.Expand() }; Start-Sleep -Milliseconds 500
         Tree 'addhost-menu'
         Invoke-NkName 'New Group'
         Wait-NkElement -Id 'groupName' | Out-Null
@@ -63,7 +63,7 @@ try {
     Invoke-NkStep 'groups: open group (Invoke)' {
         $g = Find-NkAll 'groupCard' | Where-Object { $_.Current.Name -eq 'Lab' } | Select-Object -First 1
         $p = $null; Expect ($g.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$p)) 'group card has no Invoke'
-        $p.Invoke(); Start-Sleep 1
+        Use-NkUia { $p.Invoke() }; Start-Sleep 1
         Wait-NkElement -Id 'breadcrumbs' | Out-Null
         Shot "11-group-open-$Theme"
         Invoke-NkElement -Id 'breadcrumbAll'; Start-Sleep 1

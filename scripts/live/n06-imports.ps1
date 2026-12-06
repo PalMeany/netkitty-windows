@@ -39,7 +39,7 @@ try {
     Invoke-NkStep 'vault' { Wait-NkElement -Id 'createLocalVault' -TimeoutSec 30 | Out-Null; Invoke-NkElement -Id 'createLocalVault'; Wait-NkElement -Id 'omnibox' -TimeoutSec 30 | Out-Null }
     Invoke-NkStep 'ssh_config import' {
         $s = Find-NkElement -Id 'addHost'; $p = $null
-        [void]$s.TryGetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$p); $p.Expand(); Start-Sleep -Milliseconds 500
+        [void]$s.TryGetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$p); Use-NkUia { $p.Expand() }; Start-Sleep -Milliseconds 500
         Invoke-NkName 'Import from SSH Config…'
         Complete-NkOpenDialog "$I\config"
         Start-Sleep 2; Tree 'ssh-config-review'; Shot "70-ssh-config-review-$Theme"
@@ -66,7 +66,7 @@ try {
         Invoke-NkStep "$($src.Name) import" {
             Invoke-NkElement -Id 'sidebarHosts'; Start-Sleep 1
             $s = Find-NkElement -Id 'addHost'; $p = $null
-            [void]$s.TryGetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$p); $p.Expand(); Start-Sleep -Milliseconds 500
+            [void]$s.TryGetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$p); Use-NkUia { $p.Expand() }; Start-Sleep -Milliseconds 500
             Invoke-NkName 'Import Hosts…'; Start-Sleep 1
             Invoke-NkElement -Id "importSource.$($src.Name)"; Start-Sleep -Milliseconds 500
             Tree "import-$($src.Name)"; Shot "75-import-$($src.Name.ToLower())-$Theme"

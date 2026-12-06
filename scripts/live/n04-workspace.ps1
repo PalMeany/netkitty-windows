@@ -10,7 +10,7 @@ function TrustIfAsked { if (Find-NkElement -Id 'trustHostKey' -TimeoutSec 15 -Op
 function PickRow([string]$Prefix) {
     $r = Find-NkAll 'paletteRow' | Where-Object { $_.Current.Name -like "$Prefix*" } | Select-Object -First 1
     Expect ($null -ne $r) "no palette row '$Prefix': $((Names 'paletteRow') -join ' | ')"
-    $r.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 1
+    Use-NkUia { $r.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }; Start-Sleep 1
 }
 function Panes { return (Find-NkAll 'terminalPane').Count }
 try {

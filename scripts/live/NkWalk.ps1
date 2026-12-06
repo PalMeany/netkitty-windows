@@ -21,8 +21,8 @@ function Invoke-NkName([string]$Name, [int]$TimeoutSec = 8) {
         $p = $null
         if ($e.TryGetCurrentPattern($pat, [ref]$p)) {
             switch ($pat.ProgrammaticName) {
-                { $_ -like 'Invoke*' } { $p.Invoke() } { $_ -like 'SelectionItem*' } { $p.Select() }
-                { $_ -like 'Toggle*' } { $p.Toggle() } { $_ -like 'ExpandCollapse*' } { $p.Expand() }
+                { $_ -like 'Invoke*' } { Use-NkUia { $p.Invoke() } } { $_ -like 'SelectionItem*' } { Use-NkUia { $p.Select() } }
+                { $_ -like 'Toggle*' } { Use-NkUia { $p.Toggle() } } { $_ -like 'ExpandCollapse*' } { Use-NkUia { $p.Expand() } }
             }
             Write-NkLog "name '$Name' -> $($pat.ProgrammaticName)"; return
         }
@@ -33,7 +33,7 @@ function Invoke-NkName([string]$Name, [int]$TimeoutSec = 8) {
 function Select-NkOption([string]$Id, [string]$Option) {
     $e = Find-NkElement -Id $Id
     $p = $null
-    if ($e.TryGetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$p)) { $p.Expand(); Start-Sleep -Milliseconds 400 }
+    if ($e.TryGetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$p)) { Use-NkUia { $p.Expand() }; Start-Sleep -Milliseconds 400 }
     Invoke-NkName $Option
     Start-Sleep -Milliseconds 300
 }
@@ -76,7 +76,7 @@ function Open-NkCard([string]$Id, [string]$Name) {
     $c = Find-NkAll $Id | Where-Object { $_.Current.Name -eq $Name } | Select-Object -First 1
     Expect ($null -ne $c) "no $Id '$Name'"
     $p = $null; Expect ($c.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$p)) "$Id has no Invoke"
-    $p.Invoke(); Write-NkLog "open $Id '$Name'"
+    Use-NkUia { $p.Invoke() }; Write-NkLog "open $Id '$Name'"
 }
 
 <# Waits for a file the remote shell writes, and returns its text. #>
@@ -119,7 +119,7 @@ function Select-NkRow([string]$PaneId, [string]$Name) {
         $row = [System.Windows.Automation.TreeWalker]::ControlViewWalker.GetParent($row)
         if (-not $row.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$p)) { throw "row '$Name' is not selectable" }
     }
-    $p.Select(); Start-Sleep -Milliseconds 300
+    Use-NkUia { $p.Select() }; Start-Sleep -Milliseconds 300
     return $row
 }
 <# Opens a folder row: select it, focus the table, Enter. #>
@@ -132,7 +132,7 @@ function Open-NkRow([string]$PaneId, [string]$TableId, [string]$Name) {
 <# Opens an item in a pane's Actions menu by the item's AutomationId. #>
 function Invoke-NkAction([string]$ActionsId, [string]$ItemId) {
     $b = Find-NkElement -Id $ActionsId; $p = $null
-    [void]$b.TryGetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$p); $p.Expand()
+    [void]$b.TryGetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$p); Use-NkUia { $p.Expand() }
     Start-Sleep -Milliseconds 500
     Invoke-NkElement -Id $ItemId; Start-Sleep -Milliseconds 500
 }
@@ -147,7 +147,7 @@ function Complete-NkOpenDialog([string]$Path) {
             (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Edit)))
         $edit = (Get-NkWindow).FindFirst([System.Windows.Automation.TreeScope]::Descendants, $cond)
         if (-not $edit) { throw 'no file name box in the Open dialog' }
-        $edit.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($Path)
+        Use-NkUia { $edit.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($Path) }
         Invoke-NkElement -Id '1'
         Write-NkLog "open dialog <- $Path"
     } finally { Start-Sleep 1; Select-NkTopWindow -Main | Out-Null }
@@ -159,7 +159,7 @@ function Invoke-NkNameLike([string]$Prefix, [int]$TimeoutSec = 8) {
         $all = (Get-NkWindow).FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
         foreach ($e in $all) {
             if ($e.Current.Name -like "$Prefix*" -and $e.Current.ControlType -eq [System.Windows.Automation.ControlType]::Button) {
-                $e.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Write-NkLog "invoke '$($e.Current.Name)'"; return
+                Use-NkUia { $e.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }; Write-NkLog "invoke '$($e.Current.Name)'"; return
             }
         }
         Start-Sleep -Milliseconds 300

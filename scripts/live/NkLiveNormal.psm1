@@ -166,6 +166,22 @@ public static class Normal {
         return GetLastInputInfo(ref i) ? i.dwTime : 0;
     }
 
+    // NkLive marks its UI Automation actions (NkLive.Native.InAction, LastAction): an Invoke
+    // registers as input too. Input during one, or up to 1.5 s after it, was ours.
+    static System.Reflection.FieldInfo inAction, lastAction;
+    static bool OursRecently() {
+        if (inAction == null) {
+            foreach (var asm in AppDomain.CurrentDomain.GetAssemblies()) {
+                var t = asm.GetType("NkLive.Native", false);
+                if (t != null) { inAction = t.GetField("InAction"); lastAction = t.GetField("LastAction"); break; }
+            }
+            if (inAction == null) return false;
+        }
+        if ((bool)inAction.GetValue(null)) return true;
+        uint ours = (uint)lastAction.GetValue(null);
+        return ours != 0 && unchecked((int)(LastInput() - ours)) < 1500;
+    }
+
     // When the last input came, against the watch start and our last send: for the log.
     public static string Describe() {
         uint last = LastInput();
@@ -182,7 +198,7 @@ public static class Normal {
     // Input newer than the watch start and than our own last send (with a margin for the
     // send to land) came from the owner.
     public static bool OwnerActive() {
-        if (watchFrom == 0 || sending) return false;
+        if (watchFrom == 0 || sending || OursRecently()) return false;
         uint last = LastInput();
         int sinceWatch = unchecked((int)(last - watchFrom));
         int sinceSend = unchecked((int)(last - lastSend));
@@ -385,7 +401,7 @@ function Set-NkFocus([Parameter(Mandatory)] [string]$Id) {
     $cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::AutomationIdProperty, $Id)
     $all = @((Get-NkWindow).FindAll([System.Windows.Automation.TreeScope]::Descendants, $cond))
     $target = @($all | Where-Object { -not $_.Current.IsOffscreen }) + $all | Select-Object -First 1
-    $target.SetFocus()
+    Use-NkUia { $target.SetFocus() }
     Write-NkLog "focus $Id"
     Start-Sleep -Milliseconds 200
 }
@@ -397,11 +413,11 @@ function Set-NkWindowSize([int]$Width, [int]$Height, [switch]$Maximized) {
     $w = Get-NkWindow
     if ($w.Current.ProcessId -ne [NkLive.Normal]::OurPid) { throw 'not our window' }
     $wp = $w.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern)
-    if ($Maximized) { $wp.SetWindowVisualState([System.Windows.Automation.WindowVisualState]::Maximized); Write-NkLog 'window maximized' }
+    if ($Maximized) { Use-NkUia { $wp.SetWindowVisualState([System.Windows.Automation.WindowVisualState]::Maximized) }; Write-NkLog 'window maximized' }
     else {
-        $wp.SetWindowVisualState([System.Windows.Automation.WindowVisualState]::Normal)
+        Use-NkUia { $wp.SetWindowVisualState([System.Windows.Automation.WindowVisualState]::Normal) }
         Start-Sleep -Milliseconds 300
-        $w.GetCurrentPattern([System.Windows.Automation.TransformPattern]::Pattern).Resize($Width, $Height)
+        Use-NkUia { $w.GetCurrentPattern([System.Windows.Automation.TransformPattern]::Pattern).Resize($Width, $Height) }
         Write-NkLog "window ${Width}x$Height"
     }
     Start-Sleep -Milliseconds 600

@@ -229,4 +229,22 @@ public class LiveScriptsTests
         Assert.Contains("if ([NkLive.Normal]::OwnerReason) { throw \"OWNER:", module);
         Assert.Contains("`$code = 7", Code("run-interactive.ps1"));
     }
+
+    [Fact]
+    public void OurUiAutomationActionsAreNotTakenForTheOwner()
+    {
+        // A UIA Invoke registers as input (measured on the PC: idle 220 s -> 16 ms). Every
+        // pattern call goes through Use-NkUia, which marks it as ours.
+        var live = Code("NkLive.psm1");
+        Assert.Contains("[NkLive.Native]::BeginAction()\n    try { & $Action } finally { [NkLive.Native]::EndAction() }", live);
+        var calls = new Regex(@"\.(Invoke|Toggle|Select|Expand|SetFocus)\(\)|\.SetValue\(|\.Resize\(|SetWindowVisualState\(");
+        foreach (var file in Directory.GetFiles(LiveDir).Where(f => f.EndsWith(".ps1") || f.EndsWith(".psm1")))
+            foreach (var line in Code(Path.GetFileName(file)).Split('\n'))
+                if (calls.IsMatch(line) && !line.Contains("Use-NkUia {") && !line.Contains("static extern"))
+                    Assert.Fail($"{Path.GetFileName(file)}: a UIA action outside Use-NkUia: {line.Trim()}");
+        // The owner watch leaves out input during our actions and for 1.5 s after.
+        var module = Code(NormalModule);
+        Assert.Contains("if (watchFrom == 0 || sending || OursRecently()) return false;", module);
+        Assert.Contains("return ours != 0 && unchecked((int)(LastInput() - ours)) < 1500;", module);
+    }
 }

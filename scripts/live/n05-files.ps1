@@ -19,10 +19,10 @@ function InLive([string]$Pane, [string]$Leaf) {
 function GoToLive([string]$Pane, [string]$Table, [string]$Leaf) {
     $c = Get-NkCrumbs $Pane
     $drive = Find-NkIn $Pane -Id 'sftpCrumb0'
-    $p = $null; [void]$drive.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$p); $p.Invoke(); Start-Sleep 2
+    $p = $null; [void]$drive.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$p); Use-NkUia { $p.Invoke() }; Start-Sleep 2
     $c = Get-NkCrumbs $Pane
     if ($c.Count -gt 1) {   # crumb 0 may be "This PC" / "/": then C: is crumb 1
-        $drive = Find-NkIn $Pane -Id 'sftpCrumb1'; [void]$drive.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$p); $p.Invoke(); Start-Sleep 2
+        $drive = Find-NkIn $Pane -Id 'sftpCrumb1'; [void]$drive.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$p); Use-NkUia { $p.Invoke() }; Start-Sleep 2
     }
     foreach ($n in 'nk', 'live', $Leaf) { Open-NkRow $Pane $Table $n }
     InLive $Pane $Leaf
@@ -35,8 +35,8 @@ try {
     Invoke-NkStep 'sftp: right pane connects to the host' {
         $row = Find-NkIn 'sftpRightPane' -Name 'testsshd'
         $p = $null
-        if ($row.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$p)) { $p.Invoke() }
-        elseif ($row.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$p)) { $p.Select(); Request-NkForeground | Out-Null; Send-NkChord 'Enter' }
+        if ($row.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$p)) { Use-NkUia { $p.Invoke() } }
+        elseif ($row.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$p)) { Use-NkUia { $p.Select() }; Request-NkForeground | Out-Null; Send-NkChord 'Enter' }
         else { throw 'host row has no pattern' }
         $t = Find-NkElementByName -Name 'Trust and Connect' -TimeoutSec 25
         Shot "50-sftp-host-key-$Theme"
@@ -87,10 +87,10 @@ try {
     }
     Invoke-NkStep 'sftp: filter' {
         $f = Find-NkIn 'sftpRightPane' -Id 'filter'; $p = $null
-        if ($f.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$p)) { $p.Invoke() } else { $f.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle() }
+        if ($f.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$p)) { Use-NkUia { $p.Invoke() } } else { $f.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle() }
         Start-Sleep -Milliseconds 500
         $box = Find-NkIn 'sftpRightPane' -Id 'filterField'
-        $box.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('renamed'); Start-Sleep 1
+        Use-NkUia { $box.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('renamed') }; Start-Sleep 1
         Shot "55-sftp-filter-$Theme"
         $left = try { Find-NkIn 'sftpRightPane' -Name 'down.txt' -TimeoutSec 1 } catch { $null }
         Expect ($null -eq $left) 'filter left down.txt'

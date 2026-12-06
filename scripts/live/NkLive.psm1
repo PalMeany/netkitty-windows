@@ -85,6 +85,13 @@ public static class Native {
         return pi.dwProcessId;
     }
 
+    // Our UI Automation actions. An Invoke registers as input with Windows (GetLastInputInfo),
+    // so NkLiveNormal's owner watch must know which input was ours.
+    public static volatile bool InAction;
+    public static uint LastAction;
+    public static void BeginAction() { InAction = true; }
+    public static void EndAction() { LastAction = (uint)Environment.TickCount; InAction = false; }
+
     // Safety net only: minimizes without activating. Never restores.
     public static void MinimizeNoActivate(IntPtr hwnd) { ShowWindowAsync(hwnd, SW_SHOWMINNOACTIVE); }
 
@@ -352,19 +359,25 @@ function Get-NkPattern($Element, $Pattern) {
     return $null
 }
 
+<# Runs a UIA action (a pattern call) marked as ours, for the owner watch in normal mode. #>
+function Use-NkUia([Parameter(Mandatory)] [scriptblock]$Action) {
+    [NkLive.Native]::BeginAction()
+    try { & $Action } finally { [NkLive.Native]::EndAction() }
+}
+
 <# Operates an element through a UIA pattern: Invoke, else Toggle, SelectionItem or
    ExpandCollapse. Never focuses it. #>
 function Invoke-NkElement {
     param([Parameter(Mandatory)] [string]$Id, [int]$TimeoutSec = 10)
     $e = Find-NkElement -Id $Id -TimeoutSec $TimeoutSec
     $p = Get-NkPattern $e ([System.Windows.Automation.InvokePattern]::Pattern)
-    if ($p) { $p.Invoke(); Write-NkLog "invoke $Id"; return }
+    if ($p) { Use-NkUia { $p.Invoke() }; Write-NkLog "invoke $Id"; return }
     $p = Get-NkPattern $e ([System.Windows.Automation.TogglePattern]::Pattern)
-    if ($p) { $p.Toggle(); Write-NkLog "toggle $Id"; return }
+    if ($p) { Use-NkUia { $p.Toggle() }; Write-NkLog "toggle $Id"; return }
     $p = Get-NkPattern $e ([System.Windows.Automation.SelectionItemPattern]::Pattern)
-    if ($p) { $p.Select(); Write-NkLog "select $Id"; return }
+    if ($p) { Use-NkUia { $p.Select() }; Write-NkLog "select $Id"; return }
     $p = Get-NkPattern $e ([System.Windows.Automation.ExpandCollapsePattern]::Pattern)
-    if ($p) { $p.Expand(); Write-NkLog "expand $Id"; return }
+    if ($p) { Use-NkUia { $p.Expand() }; Write-NkLog "expand $Id"; return }
     throw "'$Id' supports no Invoke, Toggle, SelectionItem or ExpandCollapse pattern"
 }
 
@@ -375,7 +388,7 @@ function Set-NkValue {
     $e = Find-NkElement -Id $Id -TimeoutSec $TimeoutSec
     $p = Get-NkPattern $e ([System.Windows.Automation.ValuePattern]::Pattern)
     if (-not $p) { throw "'$Id' has no ValuePattern" }
-    $p.SetValue($Value)
+    Use-NkUia { $p.SetValue($Value) }
     Write-NkLog ("set $Id = " + $(if ($Secret) { '(hidden)' } else { "'$Value'" }))
 }
 
@@ -477,6 +490,6 @@ function Clear-NkSecrets([Parameter(Mandatory)] [string]$DataDir) {
     Write-NkLog "cleared $n credential(s) under $ns/"
 }
 
-Export-ModuleMember -Function Write-NkLog, Get-NkForeground, Start-NkForegroundWatch, Stop-NkForegroundWatch,
+Export-ModuleMember -Function Use-NkUia, Write-NkLog, Get-NkForeground, Start-NkForegroundWatch, Stop-NkForegroundWatch,
     Start-NetKitty, Register-NkProcess, Get-NkHwnd, Select-NkTopWindow, Get-NkWindow, Find-NkElement, Find-NkElementByName, Invoke-NkElement, Set-NkValue,
     Get-NkValue, Wait-NkElement, Get-NkTree, Save-NkWindowPng, Stop-NetKitty, Get-NkSecretNamespace, Clear-NkSecrets
