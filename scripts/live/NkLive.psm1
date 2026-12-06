@@ -298,7 +298,7 @@ function Register-NkProcess {
 function Get-NkHwnd { return $script:Hwnd }
 
 <# Drives another top-level window of the NetKitty process (the Settings window, a dialog),
-   found by its UIA name or AutomationId; -Main goes back to the main window. #>
+   found by its UIA name, AutomationId or window class; -Main goes back to the main window. #>
 function Select-NkTopWindow {
     param([string]$Name, [switch]$Main, [int]$TimeoutSec = 10)
     if (-not $script:Process) { throw 'NetKitty is not running' }
@@ -311,7 +311,7 @@ function Select-NkTopWindow {
     $deadline = (Get-Date).AddSeconds($TimeoutSec)
     do {
         foreach ($w in $AE::RootElement.FindAll($TS::Children, $cond)) {
-            if ($w.Current.Name -eq $Name -or $w.Current.AutomationId -eq $Name) {
+            if ($w.Current.Name -eq $Name -or $w.Current.AutomationId -eq $Name -or $w.Current.ClassName -eq $Name) {
                 $script:Window = $w
                 $script:Hwnd = [IntPtr]$w.Current.NativeWindowHandle
                 return $w

@@ -142,7 +142,8 @@ function Invoke-NkAction([string]$ActionsId, [string]$ItemId) {
 <# Answers the system Open dialog of our process with a full path, without looking at what it
    shows (it may start in the owner's folders: no shot, no tree). #>
 function Complete-NkOpenDialog([string]$Path) {
-    Select-NkTopWindow 'Open' -TimeoutSec 15 | Out-Null
+    # The common file dialog, by its window class: its title is in the PC's language.
+    Select-NkTopWindow '#32770' -TimeoutSec 15 | Out-Null
     try {
         $cond = New-Object System.Windows.Automation.AndCondition(
             (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::AutomationIdProperty, '1148')),
