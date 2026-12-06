@@ -64,7 +64,7 @@ function Initialize-NkTestHost([string]$Label = 'testsshd') {
     Start-Sleep 1
     Select-NkOption 'hostKey' 'client_ed25519'
     Invoke-NkElement -Id 'closeInspector'; Start-Sleep 1
-    Expect ((Names 'hostCard') -contains $Label) "no host card $Label: $((Names 'hostCard') -join ',')"
+    Expect ((Names 'hostCard') -contains $Label) "no host card ${Label}: $((Names 'hostCard') -join ',')"
 }
 
 <# Invokes a card (opens it: a host connects) by its name. #>
@@ -83,4 +83,82 @@ function Wait-NkFile([string]$Path, [int]$TimeoutSec = 15) {
         Start-Sleep -Milliseconds 300
     }
     throw "no $Path after $TimeoutSec s"
+}
+
+<# The crumb names of an SFTP pane's path bar, top first. #>
+function Get-NkCrumbs([string]$PaneId) {
+    $pane = Find-NkElement -Id $PaneId
+    $cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::AutomationIdProperty, 'sftpPathBar')
+    $bar = $pane.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $cond)
+    if (-not $bar) { return @() }
+    return @($bar.FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition) |
+        Where-Object { $_.Current.AutomationId -like 'sftpCrumb*' } | ForEach-Object { $_.Current.Name })
+}
+<# An element by AutomationId or name inside a pane. #>
+function Find-NkIn([string]$PaneId, [string]$Id, [string]$Name, [int]$TimeoutSec = 10) {
+    $pane = Find-NkElement -Id $PaneId
+    $prop = if ($Id) { [System.Windows.Automation.AutomationElement]::AutomationIdProperty } else { [System.Windows.Automation.AutomationElement]::NameProperty }
+    $cond = New-Object System.Windows.Automation.PropertyCondition($prop, $(if ($Id) { $Id } else { $Name }))
+    $deadline = (Get-Date).AddSeconds($TimeoutSec)
+    do {
+        $e = $pane.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $cond)
+        if ($e) { return $e }
+        Start-Sleep -Milliseconds 250
+    } while ((Get-Date) -lt $deadline)
+    throw "no '$Id$Name' in $PaneId"
+}
+<# Selects a row by name in a pane's table (no keys). #>
+function Select-NkRow([string]$PaneId, [string]$Name) {
+    $row = Find-NkIn $PaneId -Name $Name
+    $p = $null
+    if (-not $row.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$p)) {
+        $row = [System.Windows.Automation.TreeWalker]::ControlViewWalker.GetParent($row)
+        if (-not $row.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$p)) { throw "row '$Name' is not selectable" }
+    }
+    $p.Select(); Start-Sleep -Milliseconds 300
+    return $row
+}
+<# Opens a folder row: select it, focus the table, Enter. #>
+function Open-NkRow([string]$PaneId, [string]$TableId, [string]$Name) {
+    [void](Select-NkRow $PaneId $Name)
+    Request-NkForeground | Out-Null
+    Set-NkFocus $TableId
+    Send-NkChord 'Enter'; Start-Sleep 1
+}
+<# Opens an item in a pane's Actions menu by the item's AutomationId. #>
+function Invoke-NkAction([string]$ActionsId, [string]$ItemId) {
+    $b = Find-NkElement -Id $ActionsId; $p = $null
+    [void]$b.TryGetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$p); $p.Expand()
+    Start-Sleep -Milliseconds 500
+    Invoke-NkElement -Id $ItemId; Start-Sleep -Milliseconds 500
+}
+
+<# Answers the system Open dialog of our process with a full path, without looking at what it
+   shows (it may start in the owner's folders: no shot, no tree). #>
+function Complete-NkOpenDialog([string]$Path) {
+    Select-NkTopWindow 'Open' -TimeoutSec 15 | Out-Null
+    try {
+        $cond = New-Object System.Windows.Automation.AndCondition(
+            (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::AutomationIdProperty, '1148')),
+            (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Edit)))
+        $edit = (Get-NkWindow).FindFirst([System.Windows.Automation.TreeScope]::Descendants, $cond)
+        if (-not $edit) { throw 'no file name box in the Open dialog' }
+        $edit.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($Path)
+        Invoke-NkElement -Id '1'
+        Write-NkLog "open dialog <- $Path"
+    } finally { Start-Sleep 1; Select-NkTopWindow -Main | Out-Null }
+}
+<# Invokes the first element whose name starts with this text. #>
+function Invoke-NkNameLike([string]$Prefix, [int]$TimeoutSec = 8) {
+    $deadline = (Get-Date).AddSeconds($TimeoutSec)
+    do {
+        $all = (Get-NkWindow).FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
+        foreach ($e in $all) {
+            if ($e.Current.Name -like "$Prefix*" -and $e.Current.ControlType -eq [System.Windows.Automation.ControlType]::Button) {
+                $e.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Write-NkLog "invoke '$($e.Current.Name)'"; return
+            }
+        }
+        Start-Sleep -Milliseconds 300
+    } while ((Get-Date) -lt $deadline)
+    throw "no button '$Prefix…'"
 }

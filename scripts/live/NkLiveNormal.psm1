@@ -337,7 +337,8 @@ function Request-NkForeground([IntPtr]$Hwnd = [IntPtr]::Zero) {
 
 $script:Vk = @{ CTRL = 0x11; SHIFT = 0x10; ALT = 0x12; WIN = 0x5B; TAB = 0x09; ENTER = 0x0D; ESC = 0x1B; SPACE = 0x20
     BACKSPACE = 0x08; DELETE = 0x2E; UP = 0x26; DOWN = 0x28; LEFT = 0x25; RIGHT = 0x27; HOME = 0x24; END = 0x23
-    PGUP = 0x21; PGDN = 0x22; F2 = 0x71; F5 = 0x74; OEM_PLUS = 0xBB; OEM_MINUS = 0xBD; OEM_COMMA = 0xBC }
+    PGUP = 0x21; PGDN = 0x22; F2 = 0x71; F3 = 0x72; F5 = 0x74; F6 = 0x75; F10 = 0x79; OEM_PLUS = 0xBB; OEM_MINUS = 0xBD
+    OEM_COMMA = 0xBC; OEM_PERIOD = 0xBE; OEM_4 = 0xDB; OEM_6 = 0xDD }
 
 <# Sends a chord like 'Ctrl+Shift+T' or 'Enter', only if NetKitty is in front; throws otherwise. #>
 function Send-NkChord([Parameter(Mandatory)] [string]$Chord) {
@@ -370,7 +371,12 @@ function Send-NkText([Parameter(Mandatory)] [string]$Text, [switch]$Secret) {
 function Set-NkFocus([Parameter(Mandatory)] [string]$Id) {
     Assert-NkNoGame
     if (-not [NkLive.Normal]::OursInFront()) { throw "not focusing $Id`: NetKitty is not the foreground window ($(Get-NkForeground))" }
-    (Find-NkElement -Id $Id).SetFocus()
+    # The one on screen: hidden tabs keep their views (and their ids) alive.
+    [void](Find-NkElement -Id $Id)
+    $cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::AutomationIdProperty, $Id)
+    $all = @((Get-NkWindow).FindAll([System.Windows.Automation.TreeScope]::Descendants, $cond))
+    $target = @($all | Where-Object { -not $_.Current.IsOffscreen }) + $all | Select-Object -First 1
+    $target.SetFocus()
     Write-NkLog "focus $Id"
     Start-Sleep -Milliseconds 200
 }
