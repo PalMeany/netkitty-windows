@@ -311,8 +311,17 @@ function Start-NetKittyNormal {
     foreach ($k in $Env.Keys) { Remove-Item -Path "Env:\$k" -ErrorAction SilentlyContinue }
     [NkLive.Normal]::StartWatch()
     Write-NkLog "started NetKitty pid $id maximized (normal mode); data $DataDir"
-    $p = Register-NkProcess -Process ([Diagnostics.Process]::GetProcessById($id)) -TimeoutSec $TimeoutSec -Visible
-    [void](Request-NkForeground)
+    $proc = [Diagnostics.Process]::GetProcessById($id)
+    try {
+        $p = Register-NkProcess -Process $proc -TimeoutSec $TimeoutSec -Visible
+        [void](Request-NkForeground)
+    } catch {
+        # A game, the owner or no window: the driver's finally has nothing to stop yet.
+        [NkLive.Normal]::StopWatch()
+        if (-not $proc.HasExited) { $proc.Kill(); [void]$proc.WaitForExit(5000) }
+        Write-NkLog "NetKitty pid $id ended: the start did not complete"
+        throw
+    }
     return $p
 }
 
