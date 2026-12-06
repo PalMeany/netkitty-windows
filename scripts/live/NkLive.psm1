@@ -310,7 +310,9 @@ function Select-NkTopWindow {
     $cond = New-Object System.Windows.Automation.PropertyCondition($AE::ProcessIdProperty, $script:Process.Id)
     $deadline = (Get-Date).AddSeconds($TimeoutSec)
     do {
-        foreach ($w in $AE::RootElement.FindAll($TS::Children, $cond)) {
+        # Owned windows (a file dialog) may sit under the main window instead of the desktop.
+        $candidates = @($AE::RootElement.FindAll($TS::Children, $cond)) + @($AE::FromHandle($script:MainHwnd).FindAll($TS::Children, $cond))
+        foreach ($w in $candidates) {
             if ($w.Current.Name -eq $Name -or $w.Current.AutomationId -eq $Name -or $w.Current.ClassName -eq $Name) {
                 $script:Window = $w
                 $script:Hwnd = [IntPtr]$w.Current.NativeWindowHandle
