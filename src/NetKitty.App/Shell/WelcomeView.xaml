@@ -1,0 +1,48 @@
+<UserControl
+    x:Class="NetKitty.App.Shell.WelcomeView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    AutomationProperties.AutomationId="welcome">
+    <!-- No vault on this PC yet: create one here, or bring an account. As WelcomeView on the Mac. -->
+    <Grid Background="{ThemeResource NkBgAppBrush}">
+        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="22" Padding="40" MaxWidth="640">
+            <StackPanel Spacing="10" HorizontalAlignment="Center">
+                <Border Width="64" Height="64" CornerRadius="{StaticResource NkCornerXl}" Background="{ThemeResource NkAccentFillBrush}" HorizontalAlignment="Center">
+                    <FontIcon Glyph="&#xE756;" FontSize="28" Foreground="{ThemeResource NkTextOnAccentBrush}" />
+                </Border>
+                <TextBlock Text="Welcome to NetKitty" Style="{StaticResource NkLargeTitleTextStyle}" FontSize="26" FontWeight="SemiBold" />
+                <TextBlock Text="SSH, SFTP and port forwarding, with an encrypted vault you control."
+                           Style="{StaticResource NkBodyTextStyle}" Foreground="{ThemeResource NkTextSecondaryBrush}"
+                           TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" />
+            </StackPanel>
+
+            <StackPanel Spacing="10" HorizontalAlignment="Center">
+                <Button x:Name="CreateButton" Style="{StaticResource NkPrimaryButtonStyle}" Width="260" HorizontalAlignment="Center"
+                        Content="Create a Vault on This PC" Click="OnCreateClick"
+                        AutomationProperties.AutomationId="createLocalVault" />
+                <TextBlock Text="No account needed. You can add one later without losing anything."
+                           Style="{StaticResource NkCaptionTextStyle}" TextAlignment="Center" HorizontalAlignment="Center" />
+            </StackPanel>
+
+            <StackPanel Orientation="Horizontal" Spacing="16" HorizontalAlignment="Center">
+                <Button Style="{StaticResource NkSecondaryButtonStyle}" Content="Sign In…" Click="OnSignInClick"
+                        AutomationProperties.AutomationId="signIn" />
+                <Button Style="{StaticResource NkSecondaryButtonStyle}" Content="Create Account…" Click="OnCreateAccountClick"
+                        AutomationProperties.AutomationId="createAccount" />
+                <Button Style="{StaticResource NkSecondaryButtonStyle}" Content="Recover Account…" Click="OnRecoverClick"
+                        AutomationProperties.AutomationId="recoverAccount" />
+            </StackPanel>
+
+            <TextBlock x:Name="ErrorText" Style="{StaticResource NkErrorTextStyle}" TextAlignment="Center"
+                       HorizontalAlignment="Center" Visibility="Collapsed" AutomationProperties.AutomationId="formError" />
+
+            <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
+                <TextBlock Text="Sync server:" Style="{StaticResource NkCaptionTextStyle}" VerticalAlignment="Center" />
+                <TextBlock x:Name="ServerText" Style="{StaticResource NkCaptionTextStyle}" IsTextSelectionEnabled="True"
+                           VerticalAlignment="Center" AutomationProperties.AutomationId="serverUrlText" />
+                <Button Style="{StaticResource NkLinkButtonStyle}" Content="Change…" Click="OnChangeServerClick"
+                        AutomationProperties.AutomationId="changeServer" />
+            </StackPanel>
+        </StackPanel>
+    </Grid>
+</UserControl>
