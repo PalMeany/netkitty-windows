@@ -296,7 +296,7 @@ function Wait-NkOwnerIdle([int]$Seconds = 120, [int]$TimeoutSec = 1200) {
 <# Starts NetKitty maximized and in front, with its own data folder, and the game watch. #>
 function Start-NetKittyNormal {
     param([Parameter(Mandatory)] [string]$Exe, [Parameter(Mandatory)] [string]$DataDir,
-        [switch]$Fresh, [int]$TimeoutSec = 60, [hashtable]$Env = @{}, [int]$IdleSec = 120, [int]$IdleTimeoutSec = 1200)
+        [switch]$Fresh, [int]$TimeoutSec = 60, [hashtable]$Env = @{}, [int]$IdleSec = 210, [int]$IdleTimeoutSec = 1200)
     if (-not (Test-Path $Exe)) { throw "no NetKitty at $Exe" }
     Assert-NkNoGame
     Wait-NkOwnerIdle -Seconds $IdleSec -TimeoutSec $IdleTimeoutSec
@@ -306,6 +306,8 @@ function Start-NetKittyNormal {
     New-Item -ItemType Directory -Force $DataDir | Out-Null
     $env:NETKITTY_DATA_DIR = $DataDir
     Remove-Item Env:\NETKITTY_LIVE_MINIMIZED -ErrorAction SilentlyContinue
+    # Live runs log every exception into their own data folder (App.LogFirstChanceExceptions).
+    $env:NETKITTY_EXCEPTION_LOG = '1'
     foreach ($k in $Env.Keys) { Set-Item -Path "Env:\$k" -Value $Env[$k] }
     $id = [NkLive.Normal]::LaunchMaximized($Exe, (Split-Path -Parent $Exe))
     foreach ($k in $Env.Keys) { Remove-Item -Path "Env:\$k" -ErrorAction SilentlyContinue }

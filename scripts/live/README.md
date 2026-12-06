@@ -127,8 +127,9 @@ What to try next, on a PC nobody is using:
 
 `run-interactive.ps1 -Normal` sets `NK_LIVE_NORMAL=1` for the driver, which then imports
 `NkLiveNormal.psm1` after `NkLive.psm1`. The module refuses to load without it.
-- `Start-NetKittyNormal` waits until the PC has had no input for 2 minutes
-  (`GetLastInputInfo`, the time only), starts NetKitty without `NETKITTY_LIVE_MINIMIZED`,
+- `Start-NetKittyNormal` waits until the PC has had no input for 3.5 minutes
+  (`GetLastInputInfo`, the time only; Windows refuses the foreground until its 200 s
+  foreground lock has passed), starts NetKitty without `NETKITTY_LIVE_MINIMIZED`,
   and brings it to the front (`SetForegroundWindow`, our own window only).
 - `Send-NkChord 'Ctrl+Shift+T'` and `Send-NkText` use `SendInput`, and only while a
   NetKitty window has the foreground; that is checked right before each send.
