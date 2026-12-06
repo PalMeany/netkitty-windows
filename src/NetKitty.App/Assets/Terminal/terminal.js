@@ -34,6 +34,8 @@
   var early = [];
   var writesInFlight = 0;
   var acks = new core.AckCounter(64 * 1024);
+  var suggestionBox = document.getElementById("suggestions");
+  var suggesting = null; // { count, selected } while suggestions show
 
   function post(message) {
     if (webview) webview.postMessage(message);
@@ -124,6 +126,7 @@
     if (theme.background) style.setProperty("--nk-bg", theme.background);
     if (theme.foreground) style.setProperty("--nk-fg", theme.foreground);
     if (theme.selectionBackground) style.setProperty("--nk-scroll", theme.selectionBackground);
+    if (theme.cursor) style.setProperty("--nk-accent", theme.cursor);
   }
 
   // ---- Events to C# -------------------------------------------------------------------
@@ -142,7 +145,26 @@
       post({ type: "searchResults", index: results.resultIndex, count: results.resultCount });
     });
 
+    // The shell reports its folder with OSC 7; autocomplete lists files from there.
+    if (term.parser && term.parser.registerOscHandler) {
+      term.parser.registerOscHandler(7, function (data) {
+        post({ type: "cwd", data: String(data || "") });
+        return false;
+      });
+    }
+
     term.attachCustomKeyEventHandler(function (event) {
+      if (suggesting) {
+        var held = core.suggestionKey(event);
+        if (held) {
+          if (event.type === "keydown") {
+            post({ type: "suggestKey", key: held, index: suggesting.selected });
+            hideSuggestions();
+          }
+          event.preventDefault();
+          return false;
+        }
+      }
       var name = core.shortcutFor(event, settings.appKeys);
       if (!name) return true;
       if (event.type === "keydown") {
@@ -258,8 +280,78 @@
     }
   }
 
+  // ---- Autocomplete -------------------------------------------------------------------
+
+  function cellSize() {
+    var screen = host.querySelector(".xterm-screen");
+    if (!screen || !term.cols || !term.rows) return null;
+    return { width: screen.clientWidth / term.cols, height: screen.clientHeight / term.rows, left: screen.offsetLeft, top: screen.offsetTop };
+  }
+
+  function showSuggestions(message) {
+    var items = Array.isArray(message.items) ? message.items : [];
+    if (!items.length && !message.aiPending) return hideSuggestions();
+    var cell = cellSize();
+    var buffer = term.buffer.active;
+    suggesting = { count: items.length, selected: Math.max(0, Math.min(message.selected | 0, items.length - 1)) };
+    suggestionBox.textContent = "";
+    items.forEach(function (item, index) {
+      var row = document.createElement("div");
+      row.className = "suggestion" + (index === suggesting.selected ? " selected" : "");
+      var kind = document.createElement("span");
+      kind.className = "kind";
+      kind.textContent = String(item.source || "");
+      var text = document.createElement("span");
+      text.className = "text";
+      text.textContent = String(item.text || "");
+      row.appendChild(text);
+      row.appendChild(kind);
+      row.addEventListener("mousedown", function (event) {
+        event.preventDefault();
+        post({ type: "suggestKey", key: "accept", index: index });
+        hideSuggestions();
+      });
+      suggestionBox.appendChild(row);
+    });
+    if (message.aiPending) {
+      var thinking = document.createElement("div");
+      thinking.className = "suggestion pending";
+      thinking.textContent = "Asking AI…";
+      suggestionBox.appendChild(thinking);
+    }
+    if (cell) {
+      var hostBox = host.getBoundingClientRect();
+      var x = hostBox.left + cell.left + buffer.cursorX * cell.width;
+      var y = hostBox.top + cell.top + (buffer.cursorY + 1) * cell.height + 2;
+      suggestionBox.style.left = Math.max(4, Math.min(x, window.innerWidth - 320)) + "px";
+      suggestionBox.style.top = y + "px";
+      suggestionBox.style.fontSize = (term.options.fontSize || 14) + "px";
+      suggestionBox.style.fontFamily = term.options.fontFamily || "monospace";
+    }
+    suggestionBox.style.display = "block";
+    // Above the cursor when there is no room below.
+    if (cell && suggestionBox.offsetTop + suggestionBox.offsetHeight > window.innerHeight) {
+      suggestionBox.style.top = Math.max(4, suggestionBox.offsetTop - suggestionBox.offsetHeight - cell.height - 4) + "px";
+    }
+  }
+
+  function hideSuggestions() {
+    suggesting = null;
+    if (suggestionBox) {
+      suggestionBox.style.display = "none";
+      suggestionBox.textContent = "";
+    }
+  }
+
   function handle(message) {
     switch (message.type) {
+      case "readLine": {
+        var reading = core.readLine(term.buffer.active) || { before: "", after: "", alt: false };
+        post({ type: "line", id: message.id, before: reading.before, after: reading.after, alt: reading.alt });
+        break;
+      }
+      case "suggestions": showSuggestions(message); break;
+      case "hideSuggestions": hideSuggestions(); break;
       case "output": write(message.data); break;
       case "text": term.write(message.text); break;
       case "paste": term.paste(message.text); break;

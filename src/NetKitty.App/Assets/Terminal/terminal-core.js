@@ -174,6 +174,43 @@
     return String(lineText).slice(0, Math.max(0, cursorX | 0));
   }
 
+  // ---- Autocomplete -------------------------------------------------------------------
+
+  // The cursor's line as autocomplete reads it: the text before and after the cursor, with
+  // the rows a long command wrapped from (up to four) in front. `buffer` is xterm.js's
+  // active buffer (type, baseY, cursorX, cursorY, getLine(i) with isWrapped and
+  // translateToString).
+  function readLine(buffer) {
+    if (!buffer) return null;
+    var row = buffer.baseY + buffer.cursorY;
+    var line = buffer.getLine(row);
+    if (!line) return null;
+    var text = line.translateToString(false);
+    var column = Math.min(Math.max(0, buffer.cursorX), text.length);
+    var before = text.slice(0, column);
+    var after = text.slice(column).replace(/\s+$/, "");
+    var current = row;
+    var joined = 0;
+    while (joined < 4 && current > 0) {
+      var here = buffer.getLine(current);
+      if (!here || !here.isWrapped) break;
+      current--;
+      joined++;
+      var previous = buffer.getLine(current);
+      before = (previous ? previous.translateToString(false) : "") + before;
+    }
+    return { before: before, after: after, alt: buffer.type === "alternate" };
+  }
+
+  // What a key does while suggestions show: "accept", "dismiss", or null to let it through.
+  // Only plain Tab, → and Esc are held back, as on the Mac.
+  function suggestionKey(event) {
+    if (!event || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return null;
+    if (event.key === "Tab" || event.key === "ArrowRight") return "accept";
+    if (event.key === "Escape") return "dismiss";
+    return null;
+  }
+
   // ---- Messages -----------------------------------------------------------------------
 
   // Checks a message from C#. Returns it, or null for anything malformed; the page ignores
@@ -182,6 +219,7 @@
     init: 1, options: 1, output: 1, text: 1, paste: 1, focus: 1, blur: 1, search: 1,
     searchClear: 1, selectAll: 1, clearSelection: 1, copy: 1, clear: 1, reset: 1,
     scrollToBottom: 1, fit: 1, getText: 1, resizeTo: 1, flash: 1, overlay: 1,
+    readLine: 1, suggestions: 1, hideSuggestions: 1,
   };
   function parseMessage(data) {
     var message = data;
@@ -207,5 +245,7 @@
     tailText: tailText,
     lineBeforeCursor: lineBeforeCursor,
     parseMessage: parseMessage,
+    readLine: readLine,
+    suggestionKey: suggestionKey,
   };
 });

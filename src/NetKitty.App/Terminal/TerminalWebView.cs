@@ -15,7 +15,7 @@ namespace NetKitty.App.Terminal;
 /// pane's model. It is the pane's screen while attached, and its view for search, copy and
 /// focus. Output is sent at most once per frame, as base64, and only while the page has
 /// parsed enough of what it got (acks), so a flood slows the shell instead of the UI.
-public sealed partial class TerminalWebView : UserControl, ITerminalScreen, ITerminalPaneView
+public sealed partial class TerminalWebView : UserControl, ITerminalScreen, ITerminalPaneView, IAutocompletePage
 {
     /// Unparsed output the page may hold before the pump waits, and where it starts again.
     const long Window = 1 << 20;
@@ -33,8 +33,61 @@ public sealed partial class TerminalWebView : UserControl, ITerminalScreen, ITer
     bool pageStarted;
     bool wasUnloaded;
     bool hasSelection;
+    AutocompleteController? autocomplete;
+    readonly Dictionary<int, TaskCompletionSource<LineReading?>> lineReads = [];
+    int nextRead;
 
     public TerminalSessionModel Pane { get; }
+
+    /// The user typed in this pane: auto-lock counts it as activity.
+    public event Action? Typed;
+
+    AutocompleteController Autocomplete => autocomplete ??= MakeAutocomplete();
+
+    AutocompleteController MakeAutocomplete()
+    {
+        var made = new AutocompleteController(Pane, hub, this);
+        Pane.Closed += made.Dispose;
+        return made;
+    }
+
+    // ---- IAutocompletePage ----
+
+    public Task<LineReading?> ReadLine()
+    {
+        if (!pageStarted) return Task.FromResult<LineReading?>(null);
+        var id = ++nextRead;
+        var read = new TaskCompletionSource<LineReading?>();
+        lineReads[id] = read;
+        Post(new { type = "readLine", id });
+        // A page that never answers (reloading) reads as nothing.
+        _ = Task.Delay(1000).ContinueWith(_ => DispatcherQueue.TryEnqueue(() =>
+        {
+            if (lineReads.Remove(id, out var late)) late.TrySetResult(null);
+        }), TaskScheduler.Default);
+        return read.Task;
+    }
+
+    public void ShowSuggestions(IReadOnlyList<AutocompleteSuggestion> suggestions, int selected, bool aiPending) =>
+        Post(new
+        {
+            type = "suggestions",
+            items = suggestions.Select(s => new { text = s.Text, source = SourceTitle(s.Source) }).ToArray(),
+            selected,
+            aiPending,
+        });
+
+    public void HideSuggestions() => Post(new { type = "hideSuggestions" });
+
+    static string SourceTitle(SuggestionSource source) => source switch
+    {
+        SuggestionSource.Session => "this tab",
+        SuggestionSource.History => "history",
+        SuggestionSource.Snippet => "snippet",
+        SuggestionSource.File => "file",
+        SuggestionSource.Folder => "folder",
+        _ => "AI",
+    };
 
     /// A shortcut this view does not handle itself (see terminal-core.js `shortcutFor`).
     public event Action<string>? Shortcut;
@@ -184,7 +237,27 @@ public sealed partial class TerminalWebView : UserControl, ITerminalScreen, ITer
                 Attach();
                 break;
             case "input":
-                input(Text(message, "data"));
+            {
+                var data = Text(message, "data");
+                input(data);
+                Typed?.Invoke();
+                Autocomplete.Typed(data);
+                break;
+            }
+            case "line":
+            {
+                var id = Number(message, "id");
+                if (lineReads.Remove(id, out var read))
+                    read.TrySetResult(new LineReading(Text(message, "before"), Text(message, "after"),
+                        message.TryGetProperty("alt", out var alt) && alt.ValueKind == JsonValueKind.True));
+                break;
+            }
+            case "suggestKey":
+                if (Text(message, "key") == "accept") Autocomplete.Accept(Number(message, "index"));
+                else Autocomplete.Dismiss();
+                break;
+            case "cwd":
+                Autocomplete.DirectoryReported(Text(message, "data"));
                 break;
             case "binary":
                 try { Pane.Send(Convert.FromBase64String(Text(message, "data"))); } catch (FormatException) { }

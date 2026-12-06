@@ -267,3 +267,27 @@ test("the bell flashes or rings as set", () => {
   page.term().handlers.bell();
   assert.deepEqual(page.posted.at(-1), { type: "bell" });
 });
+
+test("the cursor's line reads back with the rows it wrapped from", () => {
+  const rows = [
+    { text: "user@web:~$ echo aaaa", isWrapped: false },
+    { text: "bbbb  ", isWrapped: true },
+  ];
+  const buffer = {
+    type: "normal", baseY: 0, cursorY: 1, cursorX: 4,
+    getLine: (i) => rows[i] && { isWrapped: rows[i].isWrapped, translateToString: () => rows[i].text },
+  };
+  assert.deepEqual(core.readLine(buffer), { before: "user@web:~$ echo aaaabbbb", after: "", alt: false });
+  buffer.type = "alternate";
+  assert.equal(core.readLine(buffer).alt, true);
+  assert.equal(core.readLine(null), null);
+});
+
+test("only plain Tab, right arrow and Esc are held back while suggesting", () => {
+  assert.equal(core.suggestionKey({ key: "Tab" }), "accept");
+  assert.equal(core.suggestionKey({ key: "ArrowRight" }), "accept");
+  assert.equal(core.suggestionKey({ key: "Escape" }), "dismiss");
+  assert.equal(core.suggestionKey({ key: "Tab", shiftKey: true }), null);
+  assert.equal(core.suggestionKey({ key: "Enter" }), null);
+  assert.equal(core.suggestionKey({ key: "ArrowUp" }), null);
+});
