@@ -3,7 +3,11 @@ $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'NkLive.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'NkLiveNormal.psm1') -Force
 $script:ShotN = 0
-function Shot([string]$n) { Save-NkWindowPng -Path (Join-Path $Out "$n.png") | Out-Null }
+function Shot([string]$n) {
+    $before = [NkLive.Normal]::IdleMs()
+    Save-NkWindowPng -Path (Join-Path $Out "$n.png") | Out-Null
+    Write-NkLog "idle $before ms before the shot, $([NkLive.Normal]::IdleMs()) ms after"
+}
 function Tree([string]$n) { Get-NkTree -Path (Join-Path $Out "tree-$n.txt") | Out-Null }
 function Prefs([string]$DataDir, [hashtable]$Values) {
     New-Item -ItemType Directory -Force $DataDir | Out-Null

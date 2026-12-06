@@ -166,6 +166,13 @@ public static class Normal {
         return GetLastInputInfo(ref i) ? i.dwTime : 0;
     }
 
+    // When the last input came, against the watch start and our last send: for the log.
+    public static string Describe() {
+        uint last = LastInput();
+        return "input at +" + unchecked((int)(last - watchFrom)) + " ms from the watch start, " +
+            (lastSend == 0 ? "nothing sent yet" : "+" + unchecked((int)(last - lastSend)) + " ms after our last send");
+    }
+
     // How long the PC has had no input at all.
     public static long IdleMs() { return (long)unchecked((uint)Environment.TickCount - LastInput()); }
 
@@ -247,7 +254,7 @@ public static class Normal {
     static void Tick() {
         if (GameReason != null || OwnerReason != null) return;
         if (OwnerActive()) {
-            OwnerReason = "input from the owner";
+            OwnerReason = "input from the owner (" + Describe() + ")";
             MinimizeOurs();
             return;
         }
@@ -276,7 +283,7 @@ function Assert-NkNoGame {
     }
     if ($why) { throw "GAME: $why; NetKitty minimized, run stopped" }
     if (-not [NkLive.Normal]::OwnerReason -and [NkLive.Normal]::OwnerActive()) {
-        [NkLive.Normal]::OwnerReason = 'input from the owner'; [void][NkLive.Normal]::MinimizeOurs()
+        [NkLive.Normal]::OwnerReason = "input from the owner ($([NkLive.Normal]::Describe()))"; [void][NkLive.Normal]::MinimizeOurs()
     }
     if ([NkLive.Normal]::OwnerReason) { throw "OWNER: $([NkLive.Normal]::OwnerReason); NetKitty minimized, run stopped" }
 }
@@ -405,7 +412,7 @@ function Invoke-NkStep([Parameter(Mandatory)] [string]$Name, [Parameter(Mandator
     Assert-NkNoGame
     try {
         & $Body
-        $script:Results.Add("PASS $Name"); Write-NkLog "PASS $Name"
+        $script:Results.Add("PASS $Name"); Write-NkLog "PASS $Name (idle $([NkLive.Normal]::IdleMs()) ms)"
     } catch {
         $msg = $_.Exception.Message
         if ($msg -like 'GAME:*' -or $msg -like 'OWNER:*') { $script:Results.Add("STOP $Name :: $msg"); throw }
