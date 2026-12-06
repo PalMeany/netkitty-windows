@@ -1,0 +1,12 @@
+<UserControl
+    x:Class="NetKitty.App.Terminal.TerminalSettingsView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    AutomationProperties.AutomationId="terminalSettings">
+    <UserControl.Resources>
+        <ResourceDictionary Source="ms-appx:///Terminal/TerminalResources.xaml" />
+    </UserControl.Resources>
+    <!-- Settings → Terminal (and AI), for the shell's Settings window to host. Owner:
+         terminal. The cards are built in code-behind from TerminalHub's settings. -->
+    <StackPanel x:Name="Cards" Spacing="16" />
+</UserControl>

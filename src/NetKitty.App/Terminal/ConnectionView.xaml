@@ -1,0 +1,91 @@
+<UserControl
+    x:Class="NetKitty.App.Terminal.ConnectionView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    AutomationProperties.AutomationId="connectionScreen">
+    <UserControl.Resources>
+        <ResourceDictionary Source="ms-appx:///Terminal/TerminalResources.xaml" />
+    </UserControl.Resources>
+    <!-- The connecting screen of a pane, as ConnectionProgressView on the Mac: the host, the
+         line of steps, the step log, the failure, and the questions, inline as cards. -->
+    <Grid Background="{ThemeResource NkBgAppBrush}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled">
+            <StackPanel x:Name="Column" MaxWidth="560" Margin="{StaticResource NkTermSpaceXxl}"
+                        VerticalAlignment="Center" HorizontalAlignment="Stretch" Spacing="20">
+                <!-- Host -->
+                <Grid ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Border x:Name="Badge" Width="40" Height="40" CornerRadius="{StaticResource NkTermCornerLg}"
+                            Background="{ThemeResource NkOsGenericBrush}">
+                        <TextBlock x:Name="BadgeText" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   FontSize="18" FontWeight="SemiBold" Foreground="{ThemeResource NkTextOnAccentBrush}" />
+                    </Border>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock x:Name="HostTitle" FontSize="{StaticResource NkFontTitle}" FontWeight="SemiBold"
+                                   Foreground="{ThemeResource NkTextPrimaryBrush}" TextTrimming="CharacterEllipsis"
+                                   AutomationProperties.AutomationId="connectionHost" />
+                        <TextBlock x:Name="HostSubtitle" FontSize="{StaticResource NkFontTable}"
+                                   Foreground="{ThemeResource NkTextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <Button x:Name="LogsButton" Grid.Column="2" Click="OnLogsButton"
+                            AutomationProperties.AutomationId="showLogs" />
+                </Grid>
+
+                <!-- Route: jump hosts and proxy, when there are any -->
+                <StackPanel x:Name="RoutePanel" Orientation="Horizontal" Spacing="6" Visibility="Collapsed"
+                            AutomationProperties.AutomationId="connectionRoute" />
+
+                <!-- Steps -->
+                <Grid x:Name="StepsGrid" AutomationProperties.AutomationId="connectionSteps" />
+
+                <!-- Failure -->
+                <StackPanel x:Name="FailurePanel" Spacing="4" Visibility="Collapsed" HorizontalAlignment="Center">
+                    <TextBlock Text="Connection failed" HorizontalAlignment="Center" FontWeight="SemiBold"
+                               Foreground="{ThemeResource NkAccentDangerBrush}" FontSize="{StaticResource NkFontBody}" />
+                    <TextBlock x:Name="FailureText" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"
+                               IsTextSelectionEnabled="True" Foreground="{ThemeResource NkTextPrimaryBrush}"
+                               AutomationProperties.AutomationId="connectionFailure" />
+                </StackPanel>
+
+                <!-- The step log -->
+                <Border x:Name="LogBox" Visibility="Collapsed" Padding="{StaticResource NkTermSpaceMd}"
+                        CornerRadius="{StaticResource NkTermCornerLg}" Background="{ThemeResource NkBgSurfaceBrush}"
+                        BorderBrush="{ThemeResource NkBorderSubtleBrush}" BorderThickness="1">
+                    <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto">
+                        <StackPanel x:Name="LogLines" Spacing="6" AutomationProperties.AutomationId="connectionLog" />
+                    </ScrollViewer>
+                </Border>
+
+                <!-- Buttons -->
+                <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Button x:Name="CloseButton" Content="Close" Click="OnClose" AutomationProperties.AutomationId="connectionClose" />
+                    <Button x:Name="EditHostButton" Grid.Column="1" Content="Edit host" Click="OnEditHost"
+                            Visibility="Collapsed" AutomationProperties.AutomationId="editHost" />
+                    <Button x:Name="StartOverButton" Grid.Column="3" Content="Start over" Click="OnStartOver"
+                            Style="{ThemeResource AccentButtonStyle}" Visibility="Collapsed"
+                            AutomationProperties.AutomationId="startOver" />
+                </Grid>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- Questions, as cards over the screen -->
+        <Grid x:Name="PromptLayer" Visibility="Collapsed" Background="{ThemeResource SmokeFillColorDefaultBrush}">
+            <Border x:Name="PromptCard" MaxWidth="480" Margin="{StaticResource NkTermSpaceXxl}" Padding="{StaticResource NkTermSpaceXl}"
+                    VerticalAlignment="Center" CornerRadius="{StaticResource NkTermCornerXl}"
+                    Background="{ThemeResource NkBgOverlayBrush}" BorderBrush="{ThemeResource NkBorderSubtleBrush}"
+                    BorderThickness="1" AutomationProperties.AutomationId="connectionPrompt">
+                <StackPanel x:Name="PromptBody" Spacing="14" />
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

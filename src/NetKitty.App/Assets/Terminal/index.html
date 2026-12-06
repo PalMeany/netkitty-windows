@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <!-- The terminal page. TerminalView hosts it in WebView2 from the app's own folder
+       (https://netkitty.assets/Terminal/index.html); nothing here loads from the network. -->
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:;">
+  <title>NetKitty terminal</title>
+  <link rel="stylesheet" href="vendor/xterm.css">
+  <style>
+    @font-face {
+      font-family: "Source Code Pro";
+      src: url("../Fonts/SourceCodePro-Regular.otf") format("opentype");
+      font-weight: 400; font-style: normal;
+    }
+    @font-face {
+      font-family: "Source Code Pro";
+      src: url("../Fonts/SourceCodePro-Bold.otf") format("opentype");
+      font-weight: 700; font-style: normal;
+    }
+    @font-face {
+      font-family: "Source Code Pro";
+      src: url("../Fonts/SourceCodePro-It.otf") format("opentype");
+      font-weight: 400; font-style: italic;
+    }
+    @font-face {
+      font-family: "Source Code Pro";
+      src: url("../Fonts/SourceCodePro-BoldIt.otf") format("opentype");
+      font-weight: 700; font-style: italic;
+    }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      background: var(--nk-bg, #151728);
+    }
+    /* The terminal's own padding, as on the Mac. */
+    #terminal { position: absolute; inset: 6px 4px 4px 10px; }
+    .xterm .xterm-viewport { scrollbar-width: thin; scrollbar-color: var(--nk-scroll, rgba(128,128,128,.4)) transparent; }
+    #flash {
+      position: absolute; inset: 0; pointer-events: none; opacity: 0;
+      background: var(--nk-fg, #fff); transition: opacity 120ms ease-out;
+    }
+    #flash.on { opacity: 0.12; transition: none; }
+    /* Autocomplete, under the cursor, in the terminal's own colours. */
+    #suggestions {
+      position: absolute; display: none; z-index: 10; min-width: 220px; max-width: 520px;
+      padding: 4px; border-radius: 8px; overflow: hidden;
+      background: var(--nk-bg, #151728); color: var(--nk-fg, #e6e8f0);
+      border: 1px solid var(--nk-scroll, rgba(128,128,128,.4));
+      box-shadow: 0 6px 24px rgba(0,0,0,.35);
+    }
+    #suggestions .suggestion {
+      display: flex; gap: 12px; justify-content: space-between; padding: 3px 8px; border-radius: 5px;
+      cursor: default; white-space: pre;
+    }
+    #suggestions .suggestion.selected { background: var(--nk-scroll, rgba(128,128,128,.3)); }
+    #suggestions .suggestion.pending, #suggestions .kind { opacity: .6; font-size: .85em; }
+    #suggestions .text { overflow: hidden; text-overflow: ellipsis; }
+  </style>
+</head>
+<body>
+  <div id="terminal" role="application" aria-label="Terminal"></div>
+  <div id="flash"></div>
+  <div id="suggestions" role="listbox" aria-label="Suggestions"></div>
+  <script src="vendor/xterm.js"></script>
+  <script src="vendor/addon-fit.js"></script>
+  <script src="vendor/addon-search.js"></script>
+  <script src="vendor/addon-unicode11.js"></script>
+  <script src="vendor/addon-webgl.js"></script>
+  <script src="terminal-core.js"></script>
+  <script src="terminal.js"></script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Owner: terminal. Thickness and CornerRadius twins of the NkSpace… and NkRadius…
+         tokens (those are x:Double, which Margin and CornerRadius can't take), for the
+         terminal's views. Same values as Tokens.xaml. -->
+    <CornerRadius x:Key="NkTermCornerSm">6</CornerRadius>
+    <CornerRadius x:Key="NkTermCornerMd">8</CornerRadius>
+    <CornerRadius x:Key="NkTermCornerLg">10</CornerRadius>
+    <CornerRadius x:Key="NkTermCornerXl">12</CornerRadius>
+    <Thickness x:Key="NkTermSpaceSm">8</Thickness>
+    <Thickness x:Key="NkTermSpaceMd">12</Thickness>
+    <Thickness x:Key="NkTermSpaceLg">16</Thickness>
+    <Thickness x:Key="NkTermSpaceXl">20</Thickness>
+    <Thickness x:Key="NkTermSpaceXxl">24</Thickness>
+    <FontFamily x:Key="NkTermIcons">Segoe Fluent Icons,Segoe MDL2 Assets</FontFamily>
+</ResourceDictionary>
