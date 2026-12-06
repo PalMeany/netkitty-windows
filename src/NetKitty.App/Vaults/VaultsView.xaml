@@ -1,9 +1,0 @@
-<UserControl
-    x:Class="NetKitty.App.Vaults.VaultsView"
-    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <!-- Owner: vault. STUB from the scaffold: the Vaults tab (sidebar and screens). -->
-    <Grid>
-        <ListView x:Name="HostsList" DisplayMemberPath="Label" />
-    </Grid>
-</UserControl>
