@@ -56,7 +56,23 @@ if (-not $SkipPublish) {
         -p:WindowsAppSDKSelfContained=true -p:PublishReadyToRun=false -o $Publish 2>&1 | Out-Host
     if ($LASTEXITCODE -ne 0) { Fail "dotnet publish failed ($LASTEXITCODE)" }
 }
-foreach ($f in 'NetKitty.exe', 'netkitty_ffi.dll') {
+# dotnet publish of an unpackaged WinUI app leaves out the app's resource index
+# (NetKitty.pri) and compiled XAML (*.xbf), without which it dies at start with
+# 0xC000027B. Take them from the build output that publish has just made.
+$built = Get-ChildItem (Join-Path $Root "src\NetKitty.App\bin\x64\$Configuration") -Directory -ErrorAction SilentlyContinue |
+    Where-Object { $_.Name -like 'net*-windows*' } | ForEach-Object { Join-Path $_.FullName 'win-x64' } |
+    Where-Object { Test-Path (Join-Path $_ 'NetKitty.pri') } | Select-Object -First 1
+if (-not $built) { Fail 'no build output with NetKitty.pri next to the publish' }
+Get-ChildItem $built -Recurse -File -Include *.pri, *.xbf | ForEach-Object {
+    $rel = $_.FullName.Substring($built.Length).TrimStart('\')
+    $dest = Join-Path $Publish $rel
+    if (-not (Test-Path $dest)) {
+        New-Item -ItemType Directory -Force (Split-Path -Parent $dest) | Out-Null
+        Copy-Item $_.FullName $dest
+        Say "added $rel"
+    }
+}
+foreach ($f in 'NetKitty.exe', 'netkitty_ffi.dll', 'NetKitty.pri') {
     if (-not (Test-Path (Join-Path $Publish $f))) { Fail "$f is missing from $Publish" }
 }
 # Debug symbols stay out of the zip.
