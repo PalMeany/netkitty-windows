@@ -56,6 +56,7 @@ public sealed partial class MainWindow : Window
         Sheets = new Sheets(SheetHost);
         Root.Loaded += (_, _) => Sheets.Register(Root.XamlRoot);
         palette = new CommandPaletteHost(this, OverlayHost);
+        VaultSwitcherHost.Content = new NetKitty.App.Teams.VaultSwitcher(model);
         model.PaletteRequested += (mode, pick, prompt) => palette.Open(mode, pick, prompt);
         lockMonitor = new AutoLockMonitor(this, model.AutoLock);
 
