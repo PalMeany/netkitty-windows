@@ -32,6 +32,11 @@
     <CornerRadius x:Key="NkCornerMd">8</CornerRadius>
     <CornerRadius x:Key="NkCornerLg">10</CornerRadius>
     <CornerRadius x:Key="NkCornerXl">12</CornerRadius>
+    <!-- The same under the longer names other areas use. -->
+    <CornerRadius x:Key="NkCornerRadiusSm">6</CornerRadius>
+    <CornerRadius x:Key="NkCornerRadiusMd">8</CornerRadius>
+    <CornerRadius x:Key="NkCornerRadiusLg">10</CornerRadius>
+    <CornerRadius x:Key="NkCornerRadiusXl">12</CornerRadius>
     <x:Double x:Key="NkLargeTitleSize">24</x:Double>
     <x:Double x:Key="NkSizeWideButton">38</x:Double>
     <x:Double x:Key="NkSizeIconButton">28</x:Double>

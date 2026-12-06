@@ -67,7 +67,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
         // Core callbacks come on core threads; the UI thread is the one that builds the app.
         var context = SynchronizationContext.Current;
         post = context is null ? action => action() : action => context.Post(_ => action(), null);
-        Tabs = new SessionTabs(new SftpTabModel());
+        Tabs = new SessionTabs(Sftp);
         Sync = new SyncCenter(Preferences);
         Appearance = new AppearanceSetting(Preferences);
         AutoLock = new AutoLock(Preferences)

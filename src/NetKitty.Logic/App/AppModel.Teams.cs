@@ -21,6 +21,8 @@ public sealed partial class AppModel
         };
         Adopted += core => Teams.Backend = new CoreTeamsBackend(core);
         Unlocked += () => VaultSwitcher.Reload();
+        // Remote SFTP panes hold decrypted credentials' sessions: they end with the lock.
+        Locking += () => sftp?.CloseRemotes();
     }
 
     Task TeamsDidUnlock() => Teams.DidUnlock();
