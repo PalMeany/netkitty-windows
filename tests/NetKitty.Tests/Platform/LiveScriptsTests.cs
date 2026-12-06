@@ -105,4 +105,13 @@ public class LiveScriptsTests
         Assert.Contains("Stop-NkForegroundWatch", code);
         Assert.Contains("`$code = 5", code);
     }
+
+    [Fact]
+    public void AFullscreenAppStopsTheRunUnlessAllowed()
+    {
+        var code = Code("run-interactive.ps1");
+        Assert.Contains("$refuse = if ($AllowFullscreen) { '$false' } else { '$true' }", code);
+        Assert.Contains("`$code = 4", code);
+        Assert.DoesNotContain("RefuseIfFullscreen", code);
+    }
 }

@@ -40,8 +40,9 @@ NAME="$(basename "$DRIVER")"
 set +e
 # An empty -DriverArgs '' reaches PowerShell as a missing argument; leave it out then.
 EXTRA=""; [ -n "$ARGS" ] && EXTRA="-DriverArgs '$ARGS'"
-# NK_REFUSE_FULLSCREEN=1: do not run the driver while a fullscreen app (a game) is in front.
-[ "${NK_REFUSE_FULLSCREEN:-}" = 1 ] && EXTRA="$EXTRA -RefuseIfFullscreen"
+# The driver does not run while a fullscreen app (a game) is in front. NK_ALLOW_FULLSCREEN=1
+# runs it anyway, still minimized and unfocused; only when the owner has agreed.
+[ "${NK_ALLOW_FULLSCREEN:-}" = 1 ] && EXTRA="$EXTRA -AllowFullscreen"
 "${SSH[@]}" "powershell -NoProfile -ExecutionPolicy Bypass -File C:\\nk\\live\\scripts\\run-interactive.ps1 -Driver C:\\nk\\live\\scripts\\$NAME -RunId $RUN $EXTRA"
 CODE=$?
 set -e

@@ -16,8 +16,8 @@
     4. task.ps1 records the foreground process before the driver, watches it every 100 ms
        while the driver runs, and checks it after. If the foreground ever became one of
        ours (NetKitty, powershell, conhost, wscript), the run fails with exit code 5.
-       -RefuseIfFullscreen skips the driver when a fullscreen app (a game) is in front;
-       by default the run goes on, minimized.
+       While a fullscreen app (a game) is in front the driver does not run (exit 4);
+       -AllowFullscreen runs it anyway, minimized.
     5. waits for the task, prints its log, and unregisters it.
   The driver writes everything (log.txt, tree.txt, PNGs or *.skipped.txt) to
   C:\nk\live\out\<RunId>. -ProbeForeground runs only the guard, with no driver, to see
@@ -35,7 +35,7 @@ param(
     [int]$TimeoutSec = 600,
     [switch]$CheckOnly,
     [switch]$ProbeForeground,
-    [switch]$RefuseIfFullscreen
+    [switch]$AllowFullscreen
 )
 $ErrorActionPreference = 'Stop'
 
@@ -73,7 +73,7 @@ $module = Join-Path $moduleDir 'NkLive.psm1'
 # What runs in the owner's session: the guard around the driver, with a transcript.
 $wrapper = Join-Path $out 'task.ps1'
 $runDriver = if ($ProbeForeground) { 'Start-Sleep -Seconds 2' } else { "& '$Driver' -Out '$out' $DriverArgs" }
-$refuse = if ($RefuseIfFullscreen) { '$true' } else { '$false' }
+$refuse = if ($AllowFullscreen) { '$false' } else { '$true' }
 @"
 `$ErrorActionPreference = 'Stop'
 `$env:NKLIVE_MODULE = '$module'
@@ -85,7 +85,7 @@ try {
     `$beforePid = [NkLive.Guard]::ForegroundPid()
     Write-NkLog "guard: foreground before: `$before"
     if ($refuse -and `$before -match ' fullscreen$') {
-        Write-NkLog 'guard: a fullscreen app is in front and -RefuseIfFullscreen is set; the driver does not run'
+        Write-NkLog 'guard: a fullscreen app is in front; the driver does not run (-AllowFullscreen overrides)'
         `$code = 4
     } else {
         Start-NkForegroundWatch 100

@@ -104,7 +104,10 @@ public static class Native {
                 finally { g.ReleaseHdc(hdc); }
                 if (!ok) return "PrintWindow failed";
             }
-            if (Uniform(bmp)) return "blank";
+            // A minimized window prints only its iconic caption stub (about 160x28 at
+            // 96 dpi) in the top-left corner; the rest stays empty. Measured on the PC.
+            int skip = IsIconic(hwnd) ? (int)(GetDpiForWindow(hwnd) * 4.2) : 0;
+            if (Uniform(bmp, skip, skip / 5)) return "blank";
             bmp.Save(path, ImageFormat.Png);
         }
         return null;
@@ -140,12 +143,13 @@ public static class Native {
         return n;
     }
 
-    // True when a grid of samples is all one colour: nothing was rendered.
-    public static bool Uniform(Bitmap bmp) {
-        int first = bmp.GetPixel(0, 0).ToArgb();
+    // True when a grid of samples outside the top-left skipW x skipH corner is all one
+    // colour: nothing was rendered there.
+    public static bool Uniform(Bitmap bmp, int skipW, int skipH) {
+        int first = bmp.GetPixel(bmp.Width - 1, bmp.Height - 1).ToArgb();
         for (int y = 0; y < bmp.Height; y += Math.Max(1, bmp.Height / 40))
             for (int x = 0; x < bmp.Width; x += Math.Max(1, bmp.Width / 40))
-                if (bmp.GetPixel(x, y).ToArgb() != first) return false;
+                if (!(x < skipW && y < skipH) && bmp.GetPixel(x, y).ToArgb() != first) return false;
         return true;
     }
 }
@@ -403,7 +407,8 @@ function Stop-NetKitty {
             [void]$script:Process.WaitForExit(5000)
         }
     }
-    Write-NkLog "NetKitty exited ($($script:Process.ExitCode))"
+    $exit = try { $script:Process.ExitCode } catch { '?' }
+    Write-NkLog "NetKitty exited ($exit)"
     $script:Process = $null
     $script:Window = $null
     $script:Hwnd = [IntPtr]::Zero
