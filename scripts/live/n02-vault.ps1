@@ -64,7 +64,7 @@ try {
         $g = Find-NkAll 'groupCard' | Where-Object { $_.Current.Name -eq 'Lab' } | Select-Object -First 1
         $p = $null; Expect ($g.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$p)) 'group card has no Invoke'
         Use-NkUia { $p.Invoke() }; Start-Sleep 1
-        Wait-NkElement -Id 'breadcrumbs' | Out-Null
+        Wait-NkElement -Id 'breadcrumbAll' | Out-Null
         Shot "11-group-open-$Theme"
         Invoke-NkElement -Id 'breadcrumbAll'; Start-Sleep 1
     }
@@ -84,7 +84,7 @@ try {
         Start-Sleep 1
         Invoke-NkElement -Id 'inspectorMore'; Start-Sleep -Milliseconds 500
         Tree 'inspector-more'
-        Invoke-NkName 'Delete Host'; Start-Sleep 1
+        Invoke-NkName 'Remove Host'; Start-Sleep 1
         Tree 'delete-confirm'; Shot "14-delete-confirm-$Theme"
         Invoke-NkName 'Delete'; Start-Sleep 1
         Expect (-not ((Names 'hostCard') -contains 'to-delete')) "still there: $((Names 'hostCard') -join ',')"
