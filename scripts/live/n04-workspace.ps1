@@ -16,8 +16,8 @@ function Panes { return (Find-NkAll 'terminalPane').Count }
 try {
     Start-NetKittyNormal -Exe $Exe -DataDir $DataDir | Out-Null
     Invoke-NkStep 'setup: vault, key, host' { Initialize-NkTestHost }
-    Invoke-NkStep 'palette (Ctrl+K): find and connect' {
-        Request-NkForeground | Out-Null; Send-NkChord 'Ctrl+K'
+    Invoke-NkStep 'palette (New Tab button): find and connect' {
+        Invoke-NkElement -Id 'newTab'
         Wait-NkElement -Id 'paletteField' | Out-Null
         Set-NkValue -Id 'paletteField' -Value 'testsshd'; Start-Sleep 1
         Tree 'palette'; Shot "30-palette-$Theme"
