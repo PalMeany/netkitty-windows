@@ -1,0 +1,4 @@
+[bindings.csharp]
+namespace = "NetKitty.Core.Ffi"
+cdylib_name = "netkitty_ffi"
+access_modifier = "public"

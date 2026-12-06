@@ -1,0 +1,8 @@
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Owner: shell. Inter for the UI, Source Code Pro for code. -->
+    <FontFamily x:Key="NkFontUi">ms-appx:///Assets/Fonts/InterVariable.ttf#Inter</FontFamily>
+    <FontFamily x:Key="NkFontMono">ms-appx:///Assets/Fonts/SourceCodePro-Regular.otf#Source Code Pro</FontFamily>
+    <FontFamily x:Key="ContentControlThemeFontFamily">ms-appx:///Assets/Fonts/InterVariable.ttf#Inter</FontFamily>
+</ResourceDictionary>

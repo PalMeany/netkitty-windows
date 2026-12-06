@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The generated UniFFI bindings for netkitty-core, plus the Windows secret store.
+       Plain net10.0 so the tests run on any OS against that OS's build of the core. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <NoWarn>$(NoWarn);CS8600;CS8601;CS8602;CS8603;CS8604;CS8618;CS8625;CS1591;CS0105;CS8765;CS8767</NoWarn>
+  </PropertyGroup>
+</Project>

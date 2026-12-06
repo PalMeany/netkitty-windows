@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The WinUI 3 app. Builds on Windows only (the XAML compiler is a Windows tool).
+       Unpackaged and self-contained, so the output folder runs as is (the portable zip). -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.22621.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <RootNamespace>NetKitty.App</RootNamespace>
+    <AssemblyName>NetKitty</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Platforms>x64</Platforms>
+    <PlatformTarget>x64</PlatformTarget>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <UseWinUI>true</UseWinUI>
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <SelfContained>true</SelfContained>
+    <ApplicationIcon>Assets\NetKitty.ico</ApplicationIcon>
+    <Product>NetKitty</Product>
+    <Version>0.1.0</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.6.5" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.2957" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../NetKitty.Logic/NetKitty.Logic.csproj" />
+    <ProjectReference Include="../NetKitty.Core/NetKitty.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="Assets\**\*" CopyToOutputDirectory="PreserveNewest" />
+    <!-- netkitty_ffi.dll from scripts/build-core.ps1. -->
+    <Content Include="..\..\Vendor\native\netkitty_ffi.dll" Link="netkitty_ffi.dll" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\..\Vendor\native\netkitty_ffi.dll')" />
+  </ItemGroup>
+</Project>
