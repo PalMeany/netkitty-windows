@@ -78,6 +78,20 @@ public class EditorTests : IDisposable
     }
 
     [Fact]
+    public void LeavingTheHostKeepsTheUsernameTyped()
+    {
+        // Typed, no Return, then the inspector closes: as on the Mac, it becomes an identity.
+        var editor = new HostEditor(f.Vault, Drafts.Host());
+        editor.Address = "127.0.0.1";
+        editor.Label = "sshd";
+        editor.Username = "user";
+        editor.Leave();
+        var identity = f.Vault.Identities.Single();
+        Assert.Equal("user", identity.Username);
+        Assert.Equal(identity.Id, f.Vault.Hosts.Single().IdentityId);
+    }
+
+    [Fact]
     public void CredentialsBecomeAnIdentityOnlyWhenCommitted()
     {
         var editor = new HostEditor(f.Vault, Drafts.Host());

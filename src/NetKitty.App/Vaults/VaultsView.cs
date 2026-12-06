@@ -272,7 +272,7 @@ public sealed partial class VaultsView : UserControl, IInspectorHost
 
     public void Open(string key, FrameworkElement panel, ItemEditor? editor = null)
     {
-        if (openEditor is not null && !ReferenceEquals(openEditor, editor)) openEditor.Flush();
+        if (openEditor is not null && !ReferenceEquals(openEditor, editor)) openEditor.Leave();
         openEditor = editor;
         openKey = key;
         inspectorHost.Child = panel;
@@ -283,7 +283,7 @@ public sealed partial class VaultsView : UserControl, IInspectorHost
 
     public void Close()
     {
-        openEditor?.Flush();
+        openEditor?.Leave();
         openEditor = null;
         openKey = null;
         inspectorHost.Child = null;

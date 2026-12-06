@@ -48,6 +48,10 @@ public abstract partial class ItemEditor : ObservableObject
         SaveNow();
     }
 
+    /// The inspector closes or turns to another item: save what is pending. The host editor
+    /// also turns typed credentials into an identity then, as the Mac does on leaving a host.
+    public virtual void Leave() => Flush();
+
     /// Drops what is pending without saving it: after Delete.
     public void Discard() => debouncer.Cancel();
 
