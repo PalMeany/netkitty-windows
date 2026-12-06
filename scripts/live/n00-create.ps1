@@ -17,4 +17,4 @@ foreach ($case in @(@{ N = 'noprefs'; P = $null }, @{ N = 'dark'; P = 'dark' }, 
         Stop-NkNormal; Stop-NetKitty; Clear-NkSecrets -DataDir $DataDir
     }
 }
-Get-NkResults | Set-Content (Join-Path $Out 'results.txt')
+Get-NkResults | Set-Content -Encoding UTF8 (Join-Path $Out 'results.txt')

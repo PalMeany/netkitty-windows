@@ -45,7 +45,7 @@ function Find-NkAll([string]$Id) {
 function Names([string]$Id) { return @(Find-NkAll $Id | ForEach-Object { $_.Current.Name }) }
 function Expect([bool]$Cond, [string]$What) { if (-not $Cond) { throw $What } }
 function Finish([string]$DataDir) {
-    Get-NkResults | Set-Content (Join-Path $Out 'results.txt')
+    Get-NkResults | Set-Content -Encoding UTF8 (Join-Path $Out 'results.txt')
     Stop-NkNormal
     Stop-NetKitty
     Clear-NkSecrets -DataDir $DataDir
@@ -58,7 +58,8 @@ function Initialize-NkTestHost([string]$Label = 'testsshd') {
     Invoke-NkElement -Id 'sidebarKeychain'; Start-Sleep 1
     Invoke-NkElement -Id 'emptyImportKey'; Wait-NkElement -Id 'keyText' | Out-Null
     Set-NkValue -Id 'keyText' -Value (Get-Content 'C:\nk\testsshd\client_ed25519' -Raw) -Secret
-    Start-Sleep 1; Invoke-NkElement -Id 'saveKey'; Start-Sleep 2
+    Set-NkValue -Id 'keyLabel' -Value 'client_ed25519'
+    Start-Sleep 2; Invoke-NkElement -Id 'saveKey'; Start-Sleep 2
     Invoke-NkElement -Id 'sidebarHosts'; Start-Sleep 1
     Invoke-NkElement -Id 'addHost'; Wait-NkElement -Id 'hostAddress' | Out-Null
     Set-NkValue -Id 'hostAddress' -Value '127.0.0.1'

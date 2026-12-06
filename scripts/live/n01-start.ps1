@@ -21,7 +21,7 @@ try {
     Shot '04-palette'
     Invoke-NkStep 'Esc closes palette' { Send-NkChord 'Esc'; Wait-NkElement -Id 'paletteField' -Gone -TimeoutSec 5 }
 } finally {
-    Get-NkResults | Set-Content (Join-Path $Out 'results.txt')
+    Get-NkResults | Set-Content -Encoding UTF8 (Join-Path $Out 'results.txt')
     Stop-NkNormal
     Stop-NetKitty
     Clear-NkSecrets -DataDir $DataDir

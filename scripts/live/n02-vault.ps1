@@ -16,8 +16,9 @@ try {
         Invoke-NkElement -Id 'emptyImportKey'
         Wait-NkElement -Id 'keyText' | Out-Null
         Set-NkValue -Id 'keyText' -Value ((Get-Content 'C:\nk\testsshd\client_ed25519' -Raw)) -Secret
-        Start-Sleep 1
-        Tree 'key-import'; Shot "04-key-import-$Theme"
+        Set-NkValue -Id 'keyLabel' -Value 'client_ed25519'
+        Start-Sleep 2
+        Tree 'key-import'   # no shot: the box shows the (throwaway) private key
         Invoke-NkElement -Id 'saveKey'
         Start-Sleep 2
         Expect ((Names 'keyCard').Count -ge 1) 'no key card after import'
@@ -86,7 +87,7 @@ try {
         Tree 'inspector-more'
         Invoke-NkName 'Remove Host'; Start-Sleep 1
         Tree 'delete-confirm'; Shot "14-delete-confirm-$Theme"
-        Invoke-NkName 'Delete'; Start-Sleep 1
+        Invoke-NkName 'Remove'; Start-Sleep 1
         Expect (-not ((Names 'hostCard') -contains 'to-delete')) "still there: $((Names 'hostCard') -join ',')"
     }
     foreach ($sec in 'Forwards', 'Snippets', 'KnownHosts', 'Logs') {
