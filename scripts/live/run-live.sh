@@ -20,7 +20,7 @@ SCP=(scp -q -i "$KEY" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=1
 SHOTS="${NK_SHOTS:-$HOME/netkitty-shots}"
 
 "${SSH[@]}" 'New-Item -ItemType Directory -Force C:\nk\live\scripts, C:\nk\live\out | Out-Null' >/dev/null
-"${SCP[@]}" "$HERE"/NkLive.psm1 "$HERE"/run-interactive.ps1 "$HERE"/*.ps1 "${PC_USER:-user}@$HOST:C:/nk/live/scripts/"
+"${SCP[@]}" "$HERE"/*.psm1 "$HERE"/*.ps1 "${PC_USER:-user}@$HOST:C:/nk/live/scripts/"
 
 if [ "${1:-}" = "--check" ]; then
   exec "${SSH[@]}" 'powershell -NoProfile -ExecutionPolicy Bypass -File C:\nk\live\scripts\run-interactive.ps1 -CheckOnly'
@@ -43,6 +43,9 @@ EXTRA=""; [ -n "$ARGS" ] && EXTRA="-DriverArgs '$ARGS'"
 # The driver does not run while a fullscreen app (a game) is in front. NK_ALLOW_FULLSCREEN=1
 # runs it anyway, still minimized and unfocused; only when the owner has agreed.
 [ "${NK_ALLOW_FULLSCREEN:-}" = 1 ] && EXTRA="$EXTRA -AllowFullscreen"
+# NK_LIVE_NORMAL=1: a visible run (NetKitty maximized, in front, keys sent to it), only with
+# the owner's permission. A game stops it: exit 6.
+[ "${NK_LIVE_NORMAL:-}" = 1 ] && EXTRA="$EXTRA -Normal"
 "${SSH[@]}" "powershell -NoProfile -ExecutionPolicy Bypass -File C:\\nk\\live\\scripts\\run-interactive.ps1 -Driver C:\\nk\\live\\scripts\\$NAME -RunId $RUN $EXTRA"
 CODE=$?
 set -e

@@ -53,6 +53,7 @@ public static class Native {
     [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
     [DllImport("user32.dll")] static extern bool GetWindowPlacement(IntPtr hwnd, ref WINDOWPLACEMENT wp);
     [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr hwnd, IntPtr hdc, uint flags);
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
     [DllImport("user32.dll")] static extern bool IsWindow(IntPtr hwnd);
     [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hwnd);
     [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr hwnd, int cmd);
@@ -95,6 +96,9 @@ public static class Native {
         wp.length = Marshal.SizeOf(typeof(WINDOWPLACEMENT));
         if (!GetWindowPlacement(hwnd, ref wp)) return "GetWindowPlacement failed";
         int w = wp.normal.Right - wp.normal.Left, h = wp.normal.Bottom - wp.normal.Top;
+        RECT now;
+        // A shown window (normal mode) is captured at its real size, maximized included.
+        if (!IsIconic(hwnd) && GetWindowRect(hwnd, out now)) { w = now.Right - now.Left; h = now.Bottom - now.Top; }
         if (w <= 0 || h <= 0) return "the window has no size";
         using (var bmp = new Bitmap(w, h, PixelFormat.Format32bppArgb)) {
             using (var g = Graphics.FromImage(bmp)) {
@@ -217,6 +221,7 @@ public static class Guard {
 $script:Process = $null
 $script:Window = $null
 $script:Hwnd = [IntPtr]::Zero
+$script:MainHwnd = [IntPtr]::Zero
 $AE = [System.Windows.Automation.AutomationElement]
 $TS = [System.Windows.Automation.TreeScope]
 
@@ -249,8 +254,17 @@ function Start-NetKitty {
     $env:NETKITTY_DATA_DIR = $DataDir
     $env:NETKITTY_LIVE_MINIMIZED = '1'
     $id = [NkLive.Native]::LaunchMinimizedNoActivate($Exe, (Split-Path -Parent $Exe))
-    $script:Process = [System.Diagnostics.Process]::GetProcessById($id)
     Write-NkLog "started NetKitty pid $id minimized, not activated; data $DataDir"
+    return Register-NkProcess -Process ([System.Diagnostics.Process]::GetProcessById($id)) -TimeoutSec $TimeoutSec
+}
+
+<# Waits for the main window of a NetKitty process this run started and drives it from now
+   on. Without -Visible (NkLiveNormal's normal mode only) a window that came up is put back
+   down without activation. #>
+function Register-NkProcess {
+    param([Parameter(Mandatory)] [System.Diagnostics.Process]$Process, [int]$TimeoutSec = 60, [switch]$Visible)
+    $script:Process = $Process
+    $id = $Process.Id
     $deadline = (Get-Date).AddSeconds($TimeoutSec)
     while ((Get-Date) -lt $deadline) {
         if ($script:Process.HasExited) { throw "NetKitty exited with code $($script:Process.ExitCode)" }
@@ -258,19 +272,47 @@ function Start-NetKitty {
         $h = $script:Process.MainWindowHandle
         if ($h -ne [IntPtr]::Zero) {
             $script:Hwnd = $h
-            if (-not [NkLive.Native]::Minimized($h)) {
+            $script:MainHwnd = $h
+            if (-not $Visible -and -not [NkLive.Native]::Minimized($h)) {
                 # A build without NETKITTY_LIVE_MINIMIZED showed itself; put it back down,
                 # without activating anything.
                 [NkLive.Native]::MinimizeNoActivate($h)
                 Write-NkLog 'WARNING: the window was not minimized; minimized it (no activation). The build lacks NETKITTY_LIVE_MINIMIZED?'
             }
             $script:Window = $AE::FromHandle($h)
-            Write-NkLog "window 0x$($h.ToString('X')) minimized=$([NkLive.Native]::Minimized($h)) dpi $([NkLive.Native]::Dpi($h))"
+            Write-NkLog "window 0x$($h.ToString('X')) pid $id minimized=$([NkLive.Native]::Minimized($h)) dpi $([NkLive.Native]::Dpi($h))"
             return $script:Process
         }
         Start-Sleep -Milliseconds 250
     }
     throw "NetKitty showed no window in $TimeoutSec s"
+}
+
+function Get-NkHwnd { return $script:Hwnd }
+
+<# Drives another top-level window of the NetKitty process (the Settings window, a dialog),
+   found by its UIA name or AutomationId; -Main goes back to the main window. #>
+function Select-NkTopWindow {
+    param([string]$Name, [switch]$Main, [int]$TimeoutSec = 10)
+    if (-not $script:Process) { throw 'NetKitty is not running' }
+    if ($Main) {
+        $script:Hwnd = $script:MainHwnd
+        $script:Window = $AE::FromHandle($script:MainHwnd)
+        return $script:Window
+    }
+    $cond = New-Object System.Windows.Automation.PropertyCondition($AE::ProcessIdProperty, $script:Process.Id)
+    $deadline = (Get-Date).AddSeconds($TimeoutSec)
+    do {
+        foreach ($w in $AE::RootElement.FindAll($TS::Children, $cond)) {
+            if ($w.Current.Name -eq $Name -or $w.Current.AutomationId -eq $Name) {
+                $script:Window = $w
+                $script:Hwnd = [IntPtr]$w.Current.NativeWindowHandle
+                return $w
+            }
+        }
+        Start-Sleep -Milliseconds 200
+    } while ((Get-Date) -lt $deadline)
+    throw "no NetKitty window '$Name'"
 }
 
 function Get-NkWindow {
@@ -436,5 +478,5 @@ function Clear-NkSecrets([Parameter(Mandatory)] [string]$DataDir) {
 }
 
 Export-ModuleMember -Function Write-NkLog, Get-NkForeground, Start-NkForegroundWatch, Stop-NkForegroundWatch,
-    Start-NetKitty, Get-NkWindow, Find-NkElement, Find-NkElementByName, Invoke-NkElement, Set-NkValue,
+    Start-NetKitty, Register-NkProcess, Get-NkHwnd, Select-NkTopWindow, Get-NkWindow, Find-NkElement, Find-NkElementByName, Invoke-NkElement, Set-NkValue,
     Get-NkValue, Wait-NkElement, Get-NkTree, Save-NkWindowPng, Stop-NetKitty, Get-NkSecretNamespace, Clear-NkSecrets

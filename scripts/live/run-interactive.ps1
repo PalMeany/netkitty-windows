@@ -23,6 +23,13 @@
   C:\nk\live\out\<RunId>. -ProbeForeground runs only the guard, with no driver, to see
   what is in front. Nothing else on the PC is changed. Windows PowerShell 5.1.
 
+  -Normal: a visible run, only with the owner's permission. It sets NK_LIVE_NORMAL=1 for the
+  driver, so it can import NkLiveNormal.psm1: NetKitty opens normally and in front, keys are
+  sent only while it is in front. A game stops the run (our windows are minimized, exit 6),
+  and so does input from the owner (exit 7); NetKitty starts only once the PC has been idle
+  for a while. NetKitty in front is expected then; powershell, conhost or wscript in front
+  still fail the run (exit 5). The fullscreen check before the run applies as always.
+
 .EXAMPLE
   powershell -NoProfile -ExecutionPolicy Bypass -File run-interactive.ps1 -Driver C:\nk\live\scripts\smoke.ps1 -RunId smoke-1 -DriverArgs '-Exe C:\nk\platform\artifacts\publish\NetKitty.exe'
 #>
@@ -35,7 +42,8 @@ param(
     [int]$TimeoutSec = 600,
     [switch]$CheckOnly,
     [switch]$ProbeForeground,
-    [switch]$AllowFullscreen
+    [switch]$AllowFullscreen,
+    [switch]$Normal
 )
 $ErrorActionPreference = 'Stop'
 
@@ -74,9 +82,13 @@ $module = Join-Path $moduleDir 'NkLive.psm1'
 $wrapper = Join-Path $out 'task.ps1'
 $runDriver = if ($ProbeForeground) { 'Start-Sleep -Seconds 2' } else { "& '$Driver' -Out '$out' $DriverArgs" }
 $refuse = if ($AllowFullscreen) { '$false' } else { '$true' }
+# Normal mode: NetKitty may have the foreground; the hidden runner's own processes never.
+$oursPattern = if ($Normal) { 'powershell|conhost|wscript' } else { 'NetKitty|powershell|conhost|wscript' }
+$normalEnv = if ($Normal) { "`$env:NK_LIVE_NORMAL = '1'" } else { "Remove-Item Env:\NK_LIVE_NORMAL -ErrorAction SilentlyContinue" }
 @"
 `$ErrorActionPreference = 'Stop'
 `$env:NKLIVE_MODULE = '$module'
+$normalEnv
 Start-Transcript -Path '$log' -Force | Out-Null
 `$code = 0
 try {
@@ -84,7 +96,8 @@ try {
     `$before = Get-NkForeground
     `$beforePid = [NkLive.Guard]::ForegroundPid()
     Write-NkLog "guard: foreground before: `$before"
-    if ($refuse -and `$before -match ' fullscreen$') {
+    # The desktop and the shell cover the monitor too; they are not a game.
+    if ($refuse -and `$before -match ' fullscreen$' -and `$before -notmatch '^(explorer|ShellExperienceHost|StartMenuExperienceHost|SearchHost|LockApp) ') {
         Write-NkLog 'guard: a fullscreen app is in front; the driver does not run (-AllowFullscreen overrides)'
         `$code = 4
     } else {
@@ -99,7 +112,7 @@ try {
         Write-NkLog "guard: foreground during: `$(`$during -join ' | ')"
         Write-NkLog "guard: foreground after: `$after"
         `$ours = @(`$during | Where-Object {
-            `$_ -match ' (NetKitty|powershell|conhost|wscript) pid (\d+)' -and [uint32]`$Matches[2] -ne `$beforePid })
+            `$_ -match ' ($oursPattern) pid (\d+)' -and [uint32]`$Matches[2] -ne `$beforePid })
         if (`$ours.Count -gt 0) {
             Write-NkLog "guard: FAIL: the foreground went to one of ours: `$(`$ours -join ' | ')"
             `$code = 5
@@ -110,6 +123,13 @@ try {
         }
     }
 } catch {
+    if (`$_.Exception.Message -like 'GAME:*') {
+        Write-NkLog ('guard: ' + `$_.Exception.Message)
+        `$code = 6
+    } elseif (`$_.Exception.Message -like 'OWNER:*') {
+        Write-NkLog ('guard: ' + `$_.Exception.Message)
+        `$code = 7
+    }
     Write-Host ('[live] driver failed: ' + `$_.Exception.Message)
     Write-Host `$_.ScriptStackTrace
     if (`$code -eq 0) { `$code = 1 }

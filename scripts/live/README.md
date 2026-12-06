@@ -27,6 +27,8 @@ Exit codes:
 | 3 | Nobody is logged on at the console. |
 | 4 | A fullscreen app was in front, so the driver did not run. |
 | 5 | The foreground went to one of our processes. This must never happen; report it. |
+| 6 | Normal mode: a game started; NetKitty was minimized and the run stopped. |
+| 7 | Normal mode: the owner used the PC; NetKitty was minimized and the run stopped. |
 | 124 | The run timed out. |
 
 The build must support `NETKITTY_LIVE_MINIMIZED=1`, the app's start without activation.
@@ -118,3 +120,28 @@ What to try next, on a PC nobody is using:
 - `AppWindow.Show(activateWindow: false)` followed by `OverlappedPresenter.Minimize(false)`;
 - or a window placed off-screen and never activated;
 - and check that the XAML content loads without `Activate()`.
+
+## Normal mode: a visible run, with the owner's permission
+
+    NK_LIVE_NORMAL=1 scripts/live/run-live.sh scripts/live/n01-start.ps1 n01
+
+`run-interactive.ps1 -Normal` sets `NK_LIVE_NORMAL=1` for the driver, which then imports
+`NkLiveNormal.psm1` after `NkLive.psm1`. The module refuses to load without it.
+- `Start-NetKittyNormal` waits until the PC has had no input for 2 minutes
+  (`GetLastInputInfo`, the time only), starts NetKitty without `NETKITTY_LIVE_MINIMIZED`,
+  and brings it to the front (`SetForegroundWindow`, our own window only).
+- `Send-NkChord 'Ctrl+Shift+T'` and `Send-NkText` use `SendInput`, and only while a
+  NetKitty window has the foreground; that is checked right before each send.
+- A watch runs every 250 ms. A game or anti-cheat process, or a fullscreen window that is
+  not ours, minimizes NetKitty's windows and stops the run (exit 6). So does input from
+  the owner (exit 7): when he comes back, his keys go back where he meant them.
+- `Invoke-NkStep` checks for both before every step and writes PASS/FAIL to `results.txt`.
+- `Select-NkTopWindow 'Settings'` drives another window of ours; `-Main` goes back.
+
+The first visible run (2026-12-06) showed why the owner guard is needed: the owner was
+typing in another app, the new window took the foreground, and two of his keys landed in
+the omnibox. Never start a visible run while the PC is in use.
+
+`LiveScriptsTests` keeps `NkLiveNormal.psm1` to these rules: the `NK_LIVE_NORMAL` gate, one
+`SendInput` call behind the foreground, game and owner checks, `SetForegroundWindow` only on
+a window of ours, `ShowWindow` only to minimize ours, no hooks and no mouse input.
