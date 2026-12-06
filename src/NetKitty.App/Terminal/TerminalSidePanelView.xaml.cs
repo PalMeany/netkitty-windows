@@ -546,7 +546,7 @@ public sealed partial class TerminalSidePanelView : UserControl
         {
             page.Children.Add(Empty("", "Ask AI for a command",
                 "Add an API key for an OpenAI-compatible service in Settings → AI. Your key stays on this PC."));
-            var open = Chip("Open Settings", "openAISettings", true, () => hub.RaiseAppShortcut("settings-ai"));
+            var open = Chip("Open Settings", "openAISettings", true, () => App.ShowSettings("AI"));
             open.HorizontalAlignment = HorizontalAlignment.Center;
             page.Children.Add(open);
             return page;

@@ -41,6 +41,7 @@ public sealed partial class TerminalView : UserControl
             model.PropertyChanged += TabChanged;
             model.Panes.CollectionChanged += PanesChanged;
             hub.Panel.PropertyChanged += PanelChanged;
+            hub.SaveWorkspaceRequested += OnSaveRequested;
             SyncPanes();
             Refresh();
             FocusPane();
@@ -50,6 +51,7 @@ public sealed partial class TerminalView : UserControl
             model.PropertyChanged -= TabChanged;
             model.Panes.CollectionChanged -= PanesChanged;
             hub.Panel.PropertyChanged -= PanelChanged;
+            hub.SaveWorkspaceRequested -= OnSaveRequested;
         };
     }
 
@@ -86,8 +88,6 @@ public sealed partial class TerminalView : UserControl
             }
             if (view.Parent is NetKitty.App.Workspace.PaneLayoutPanel other && !ReferenceEquals(other, Panes)) other.RemovePane(pane.Id);
             view.MoveTo(Model);
-            view.ShortcutPressed -= OnShortcut;
-            view.ShortcutPressed += OnShortcut;
             view.CloseRequested -= OnPaneClose;
             view.CloseRequested += OnPaneClose;
             Panes.SetPane(pane.Id, view);
@@ -139,33 +139,17 @@ public sealed partial class TerminalView : UserControl
 
     // ---- Commands ----
 
-    void OnShortcut(TerminalPaneView source, string name)
-    {
-        switch (name)
-        {
-            case "split-right": Model.SplitFocused(SplitAxis.Horizontal); break;
-            case "split-down": Model.SplitFocused(SplitAxis.Vertical); break;
-            case "focus-left": Model.Focus(PaneDirection.Left); break;
-            case "focus-right": Model.Focus(PaneDirection.Right); break;
-            case "focus-up": Model.Focus(PaneDirection.Up); break;
-            case "focus-down": Model.Focus(PaneDirection.Down); break;
-            case "broadcast": Model.Broadcast = !Model.Broadcast; break;
-            case "maximize-pane": Model.ToggleZoom(); break;
-            case "save-workspace": _ = SaveWorkspace(); break;
-            case "close-tab":
-                if (Model.IsSplit) ClosePane(Model.Focused);
-                else hub.RaiseAppShortcut(name);
-                break;
-            default:
-                hub.RaiseAppShortcut(name);
-                break;
-        }
-    }
-
     void OnPaneClose(TerminalPaneView view)
     {
         if (Model.IsSplit) ClosePane(view.Pane);
-        else hub.RaiseAppShortcut("close-tab");
+        else _ = CloseTab();
+    }
+
+    /// Close on the last pane's screen: the tab goes, as Ctrl+W would close it.
+    async Task CloseTab()
+    {
+        if (App.Model.Tabs.Items.FirstOrDefault(i => ReferenceEquals(i.Content, Model)) is { } item)
+            await App.Model.Tabs.Close(item);
     }
 
     void ClosePane(TerminalSessionModel pane)
@@ -182,7 +166,12 @@ public sealed partial class TerminalView : UserControl
 
     void OnDismissNote(object sender, RoutedEventArgs e) => Model.Note = null;
 
-    /// Ctrl+Shift+S: names the tab's layout and saves it as a workspace.
+    void OnSaveRequested(TerminalTabModel tab)
+    {
+        if (ReferenceEquals(tab, Model) && XamlRoot is not null) _ = SaveWorkspace();
+    }
+
+    /// Ctrl+S: names the tab's layout and saves it as a workspace.
     public async Task SaveWorkspace()
     {
         var name = new TextBox { Text = Model.SuggestedWorkspaceName, SelectionStart = 0 };

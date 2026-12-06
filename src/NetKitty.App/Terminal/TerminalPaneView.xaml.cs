@@ -25,7 +25,6 @@ public sealed partial class TerminalPaneView : UserControl
         this.hub = hub;
         InitializeComponent();
         Terminal = new TerminalWebView(pane, hub, text => this.tab.InputText(text, pane.Id), () => this.tab.Focus(pane.Id));
-        Terminal.Shortcut += name => ShortcutPressed?.Invoke(this, name);
         TerminalHost.Content = Terminal;
         Loaded += (_, _) =>
         {
@@ -42,9 +41,6 @@ public sealed partial class TerminalPaneView : UserControl
         };
         PointerPressed += (_, _) => this.tab.Focus(pane.Id);
     }
-
-    /// A shortcut the terminal did not handle: the tab view takes it.
-    public event Action<TerminalPaneView, string>? ShortcutPressed;
 
     /// Close on the connecting screen or the header.
     public event Action<TerminalPaneView>? CloseRequested;

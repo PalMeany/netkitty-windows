@@ -5,8 +5,8 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.Web.WebView2.Core;
+using NetKitty.Logic.Shell;
 using NetKitty.Logic.Terminal;
-using NetKitty.Logic.Workspace;
 using Windows.ApplicationModel.DataTransfer;
 
 namespace NetKitty.App.Terminal;
@@ -38,9 +38,6 @@ public sealed partial class TerminalWebView : UserControl, ITerminalScreen, ITer
     int nextRead;
 
     public TerminalSessionModel Pane { get; }
-
-    /// The user typed in this pane: auto-lock counts it as activity.
-    public event Action? Typed;
 
     AutocompleteController Autocomplete => autocomplete ??= MakeAutocomplete();
 
@@ -89,8 +86,6 @@ public sealed partial class TerminalWebView : UserControl, ITerminalScreen, ITer
         _ => "AI",
     };
 
-    /// A shortcut this view does not handle itself (see terminal-core.js `shortcutFor`).
-    public event Action<string>? Shortcut;
     public event Action<int, int>? SearchResults;
     public event EventHandler? OutputDrained;
 
@@ -105,6 +100,12 @@ public sealed partial class TerminalWebView : UserControl, ITerminalScreen, ITer
         AutomationProperties.SetName(web, "Terminal");
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
+        pane.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(TerminalSessionModel.FixedSize)) ApplyFixedSize();
+        };
+        if (pane.Viewer is { } viewer)
+            viewer.PropertyChanged += (_, e) => { if (e.PropertyName == "CanType") SendOptions(); };
         ActualThemeChanged += (_, _) => SendOptions();
     }
 
@@ -240,7 +241,7 @@ public sealed partial class TerminalWebView : UserControl, ITerminalScreen, ITer
             {
                 var data = Text(message, "data");
                 input(data);
-                Typed?.Invoke();
+                App.Model.AutoLock.MarkActive();
                 Autocomplete.Typed(data);
                 break;
             }
@@ -281,8 +282,12 @@ public sealed partial class TerminalWebView : UserControl, ITerminalScreen, ITer
             case "selection":
                 hasSelection = message.TryGetProperty("hasSelection", out var has) && has.ValueKind == JsonValueKind.True;
                 break;
+            case "key":
+                if (ParseCombo(Text(message, "combo")) is { } combo) App.Model.Commands.TryHandle(combo, inTerminal: true);
+                break;
             case "shortcut":
-                HandleShortcut(Text(message, "name"));
+                // Right click with nothing selected pastes.
+                if (Text(message, "name") == "paste") Paste();
                 break;
             case "contextMenu":
                 ShowMenu(Number(message, "x"), Number(message, "y"));
@@ -309,31 +314,42 @@ public sealed partial class TerminalWebView : UserControl, ITerminalScreen, ITer
         inFlight = 0;
         Pane.Screen.Attach(this);
         Pane.View = this;
+        ApplyFixedSize();
     }
 
-    void HandleShortcut(string name)
+    /// A shared session draws at its owner's size; anything else fits the pane.
+    void ApplyFixedSize()
     {
-        switch (name)
+        if (!pageStarted) return;
+        if (Pane.FixedSize is { } size) Post(new { type = "resizeTo", cols = size.Cols, rows = size.Rows });
+        else if (Pane.IsViewer) return;
+        else Post(new { type = "fit" });
+    }
+
+    /// "Ctrl+Shift+T" from the page, as the shell's KeyCombo.
+    static KeyCombo? ParseCombo(string text)
+    {
+        var parts = text.Split('+');
+        if (parts.Length == 0 || parts[^1].Length == 0) return null;
+        var modifiers = KeyModifiers.None;
+        foreach (var part in parts[..^1])
         {
-            case "paste": Paste(); break;
-            case "find": hub.Panel.OpenSearch(); break;
-            case "side-panel": hub.Panel.Toggle(); break;
-            case "font-bigger": hub.Settings.IncreaseFont(); break;
-            case "font-smaller": hub.Settings.DecreaseFont(); break;
-            case "font-reset": hub.Settings.ResetFont(); break;
-            case "reconnect":
-                if (Pane.ReconnectSecondsLeft is not null) Pane.ReconnectNow(); else Pane.Reconnect();
-                break;
-            default:
-                // Tab and pane commands: the tab view takes them, or the shell.
-                Shortcut?.Invoke(name);
-                break;
+            modifiers |= part switch
+            {
+                "Ctrl" => KeyModifiers.Ctrl,
+                "Alt" => KeyModifiers.Alt,
+                "Shift" => KeyModifiers.Shift,
+                _ => KeyModifiers.None,
+            };
         }
+        return new KeyCombo(parts[^1], modifiers);
     }
 
     // ---- C# → page ----
 
-    Dictionary<string, object> Options() => hub.Settings.PageOptions(Theme);
+    /// A viewer who may not type gets a terminal that takes no input.
+    Dictionary<string, object> Options() =>
+        hub.Settings.PageOptions(Theme, readOnly: Pane.Viewer is { CanType: false });
 
     void SettingsChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => SendOptions();
 
@@ -430,6 +446,12 @@ public sealed partial class TerminalWebView : UserControl, ITerminalScreen, ITer
 
     public void SelectAll() => Post(new { type = "selectAll" });
 
+    public void ScrollToTop() => Post(new { type = "scrollToTop" });
+
+    public void ScrollToBottom() => Post(new { type = "scrollToBottom" });
+
+    public void ScrollPages(int pages) => Post(new { type = "scrollPages", pages });
+
     public void ClearScreen()
     {
         Pane.Screen.Forget();
@@ -460,8 +482,8 @@ public sealed partial class TerminalWebView : UserControl, ITerminalScreen, ITer
         Item("Clear Screen", "", "terminalMenuClear", ClearScreen);
         menu.Items.Add(new MenuFlyoutSeparator());
         Item("Find…", "", "terminalMenuFind", hub.Panel.OpenSearch);
-        Item("Split Right", "", "terminalMenuSplitRight", () => Shortcut?.Invoke("split-right"));
-        Item("Split Down", "", "terminalMenuSplitDown", () => Shortcut?.Invoke("split-down"));
+        Item("Split Right", "", "terminalMenuSplitRight", () => App.Model.Commands.Perform(ShortcutAction.SplitRight));
+        Item("Split Down", "", "terminalMenuSplitDown", () => App.Model.Commands.Perform(ShortcutAction.SplitDown));
         menu.Items.Add(new MenuFlyoutSeparator());
         Item(Pane.IsRecording ? "Stop Recording Output" : "Start Recording Output", "", "terminalMenuRecord",
             () => hub.ToggleRecording(Pane));
