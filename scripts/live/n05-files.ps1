@@ -89,6 +89,7 @@ try {
         Expect (-not (Test-Path "$Remote\gone.txt")) 'gone.txt is still there'
     }
     Invoke-NkStep 'sftp: filter' {
+        InLive 'sftpRightPane' 'sftproot'
         $f = Find-NkIn 'sftpRightPane' -Id 'filter'; $p = $null
         if ($f.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$p)) { Use-NkUia { $p.Invoke() } } else { $f.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle() }
         Start-Sleep -Milliseconds 500
