@@ -56,7 +56,9 @@ public sealed class CommandPaletteHost
 
         var search = new Grid
         {
-            ColumnSpacing = 8, Height = (double)Application.Current.Resources["NkSizeOmnibox"],
+            // No ColumnSpacing: it would also pad the Jump-to chip's column while the chip is
+            // collapsed, leaving a wide gap after the magnifier. Margins space what shows.
+            Height = (double)Application.Current.Resources["NkSizeOmnibox"],
             Padding = new Thickness(12, 0, 12, 0), CornerRadius = (CornerRadius)Application.Current.Resources["NkCornerMd"],
             Background = Brush("NkBgSelectedBrush"),
         };
@@ -65,6 +67,9 @@ public sealed class CommandPaletteHost
         search.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         search.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var magnifier = new FontIcon { Glyph = "", FontSize = 14, Foreground = Brush("NkAccentPrimaryBrush") };
+        magnifier.Margin = new Thickness(0, 0, 8, 0);
+        jumpChip.Margin = new Thickness(0, 0, 8, 0);
+        modeKey.Margin = new Thickness(8, 0, 0, 0);
         Grid.SetColumn(jumpChip, 1);
         Grid.SetColumn(field, 2);
         Grid.SetColumn(modeKey, 3);
