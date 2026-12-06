@@ -5,3 +5,6 @@ obj/
 Vendor/
 artifacts/
 TestResults/
+# The ed25519 key that signs the Windows update feed (docs/updates.md). Never commit it.
+.update-key
+.update-key.*

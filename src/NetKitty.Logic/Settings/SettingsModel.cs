@@ -33,7 +33,7 @@ public static class SettingsPages
     public static SettingsPage? Parse(string? name) =>
         Enum.TryParse<SettingsPage>(name, true, out var page) ? page : null;
 
-    /// "0.1.0", from the app's assembly.
+    /// "1.0.0", from the app's assembly (the csproj Version, or -p:Version at release).
     public static string Version =>
         (Assembly.GetEntryAssembly() ?? typeof(SettingsPages).Assembly)
             .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0]

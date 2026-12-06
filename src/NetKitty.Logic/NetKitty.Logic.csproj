@@ -6,6 +6,12 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
+    <!-- Installs and updates (docs/updates.md). Managed and cross-platform, so the update
+         logic builds and tests on the Mac too. -->
+    <PackageReference Include="Velopack" Version="1.2.161" />
+    <!-- Ed25519 for the update feed's signature: .NET 10 has none in
+         System.Security.Cryptography. Pure managed, MIT; only Ed25519Signer is used. -->
+    <PackageReference Include="BouncyCastle.Cryptography" Version="2.6.2" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../NetKitty.Core/NetKitty.Core.csproj" />

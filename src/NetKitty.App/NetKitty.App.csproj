@@ -18,7 +18,11 @@
     <SelfContained>true</SelfContained>
     <ApplicationIcon>Assets\NetKitty.ico</ApplicationIcon>
     <Product>NetKitty</Product>
-    <Version>0.1.0</Version>
+    <!-- The release version. scripts/publish-windows.sh passes -p:Version for each release;
+         Velopack's package version and About both come from it. -->
+    <Version>1.0.0</Version>
+    <!-- Program.cs is the entry point: Velopack's hooks must run before WinUI starts. -->
+    <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.6.5" />
