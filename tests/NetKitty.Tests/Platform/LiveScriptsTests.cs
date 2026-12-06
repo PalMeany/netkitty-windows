@@ -86,8 +86,11 @@ public class LiveScriptsTests
     [Fact]
     public void TheModuleKeepsItsBomSoWindowsPowerShellReadsTheRussianNote()
     {
-        var bytes = File.ReadAllBytes(Path.Combine(LiveDir, "NkLive.psm1"));
-        Assert.True(bytes.AsSpan().StartsWith(Encoding.UTF8.Preamble), "NkLive.psm1 needs a UTF-8 BOM");
+        foreach (var file in new[] { "NkLive.psm1", NormalModule })
+        {
+            var bytes = File.ReadAllBytes(Path.Combine(LiveDir, file));
+            Assert.True(bytes.AsSpan().StartsWith(Encoding.UTF8.Preamble), $"{file} needs a UTF-8 BOM");
+        }
     }
 
     [Fact]
@@ -170,8 +173,11 @@ public class LiveScriptsTests
         // OursInFront is the foreground window belonging to the process this run started.
         Assert.Contains("public static bool OursInFront() { return IsOurs(GetForegroundWindow()); }", module);
         Assert.Contains("return pid == (uint)OurPid;", module);
-        // The PowerShell side checks too, before every chord, text and focus move.
-        Assert.Equal(3, Regex.Matches(module, @"if \(-not \[NkLive\.Normal\]::OursInFront\(\)\) \{ throw").Count);
+        // The PowerShell side checks too, before every chord, text and focus move; when Windows
+        // refuses the foreground the step is skipped, never forced.
+        Assert.Equal(3, Regex.Matches(module, @"    Assert-NkInFront ").Count);
+        Assert.Contains("throw \"NOFOCUS: not $What`: NetKitty is not the foreground window\"", module);
+        Assert.Contains("$script:NeedsRunWithoutOwner = 'нужен прогон без владельца'", module);
         Assert.Single(Regex.Matches(module, @"\.SetFocus\(\)"));
         // Window size changes only for the NetKitty window this run started.
         Assert.Contains("if ($w.Current.ProcessId -ne [NkLive.Normal]::OurPid) { throw 'not our window' }", module);

@@ -1,4 +1,4 @@
-<#
+﻿<#
   NkLiveNormal: live runs with a normal, visible, focused NetKitty window. Windows
   PowerShell 5.1. Import it after NkLive.psm1.
 
@@ -288,6 +288,8 @@ public static class Normal {
 }
 
 $script:Results = New-Object System.Collections.Generic.List[string]
+# Results note for a step that needs keys while Windows keeps another app in front.
+$script:NeedsRunWithoutOwner = 'нужен прогон без владельца'
 
 <# Throws when a game showed up or the owner came back (our windows are already minimized
    then). Call before every step. #>
@@ -365,6 +367,16 @@ $script:Vk = @{ CTRL = 0x11; SHIFT = 0x10; ALT = 0x12; WIN = 0x5B; TAB = 0x09; E
     PGUP = 0x21; PGDN = 0x22; F2 = 0x71; F3 = 0x72; F5 = 0x74; F6 = 0x75; F10 = 0x79; OEM_PLUS = 0xBB; OEM_MINUS = 0xBD
     OEM_COMMA = 0xBC; OEM_PERIOD = 0xBE; OEM_4 = 0xDB; OEM_6 = 0xDD }
 
+<# Keys need NetKitty in front. One polite request (SetForegroundWindow on our own window);
+   if Windows refuses it, the step is skipped, never forced: NOFOCUS. #>
+function Assert-NkInFront([string]$What) {
+    if ([NkLive.Normal]::OursInFront()) { return }
+    if (-not (Request-NkForeground)) {
+        throw "NOFOCUS: not $What`: Windows keeps $(Get-NkForeground) in front"
+    }
+    if (-not [NkLive.Normal]::OursInFront()) { throw "NOFOCUS: not $What`: NetKitty is not the foreground window" }
+}
+
 <# Sends a chord like 'Ctrl+Shift+T' or 'Enter', only if NetKitty is in front; throws otherwise. #>
 function Send-NkChord([Parameter(Mandatory)] [string]$Chord) {
     Assert-NkNoGame
@@ -377,7 +389,7 @@ function Send-NkChord([Parameter(Mandatory)] [string]$Chord) {
         elseif ($u -match '^[A-Z0-9]$') { $key = [uint16][char]$u }
         else { throw "unknown key $p" }
     }
-    if (-not [NkLive.Normal]::OursInFront()) { throw "not sending $Chord`: NetKitty is not the foreground window ($(Get-NkForeground))" }
+    Assert-NkInFront "sending $Chord"
     if (-not [NkLive.Normal]::Chord([uint16[]]$mods, $key)) { throw "sending $Chord refused (foreground or game)" }
     Write-NkLog "keys $Chord"
     Start-Sleep -Milliseconds 250
@@ -386,7 +398,7 @@ function Send-NkChord([Parameter(Mandatory)] [string]$Chord) {
 <# Types text (\n is Enter), only if NetKitty is in front; throws otherwise. -Secret keeps it out of the log. #>
 function Send-NkText([Parameter(Mandatory)] [string]$Text, [switch]$Secret) {
     Assert-NkNoGame
-    if (-not [NkLive.Normal]::OursInFront()) { throw "not typing: NetKitty is not the foreground window ($(Get-NkForeground))" }
+    Assert-NkInFront 'typing'
     if (-not [NkLive.Normal]::Text($Text)) { throw 'typing refused (foreground or game)' }
     Write-NkLog ('typed ' + $(if ($Secret) { '(hidden)' } else { "'" + ($Text -replace "`n", '\n') + "'" }))
     Start-Sleep -Milliseconds 200
@@ -395,7 +407,7 @@ function Send-NkText([Parameter(Mandatory)] [string]$Text, [switch]$Secret) {
 <# Moves keyboard focus to one of our elements (UIA SetFocus), only while NetKitty is in front. #>
 function Set-NkFocus([Parameter(Mandatory)] [string]$Id) {
     Assert-NkNoGame
-    if (-not [NkLive.Normal]::OursInFront()) { throw "not focusing $Id`: NetKitty is not the foreground window ($(Get-NkForeground))" }
+    Assert-NkInFront "focusing $Id"
     # The one on screen: hidden tabs keep their views (and their ids) alive.
     [void](Find-NkElement -Id $Id)
     $cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::AutomationIdProperty, $Id)
@@ -432,6 +444,10 @@ function Invoke-NkStep([Parameter(Mandatory)] [string]$Name, [Parameter(Mandator
     } catch {
         $msg = $_.Exception.Message
         if ($msg -like 'GAME:*' -or $msg -like 'OWNER:*') { $script:Results.Add("STOP $Name :: $msg"); throw }
+        if ($msg -like 'NOFOCUS:*') {
+            $script:Results.Add("SKIP $Name :: $script:NeedsRunWithoutOwner ($msg)"); Write-NkLog "SKIP $Name :: $msg"
+            return
+        }
         $script:Results.Add("FAIL $Name :: $msg"); Write-NkLog "FAIL $Name :: $msg"
     }
 }
