@@ -285,11 +285,12 @@ function Assert-NkNoGame {
    throws OWNER: when he never is. #>
 function Wait-NkOwnerIdle([int]$Seconds = 120, [int]$TimeoutSec = 1200) {
     $deadline = (Get-Date).AddSeconds($TimeoutSec)
-    while ([NkLive.Normal]::IdleMs() -lt $Seconds * 1000) {
+    # Idle is not enough: a fullscreen video or a game in front gets no input either.
+    while ([NkLive.Normal]::IdleMs() -lt $Seconds * 1000 -or [NkLive.Normal]::CheckGame()) {
         if ((Get-Date) -gt $deadline) { throw "OWNER: the PC was in use for $TimeoutSec s; not starting" }
         Start-Sleep -Seconds 5
     }
-    Write-NkLog "the PC has been idle for $([math]::Round([NkLive.Normal]::IdleMs() / 1000)) s"
+    Write-NkLog "the PC has been idle for $([math]::Round([NkLive.Normal]::IdleMs() / 1000)) s, nothing fullscreen in front"
 }
 
 <# Starts NetKitty maximized and in front, with its own data folder, and the game watch. #>
@@ -299,6 +300,7 @@ function Start-NetKittyNormal {
     if (-not (Test-Path $Exe)) { throw "no NetKitty at $Exe" }
     Assert-NkNoGame
     Wait-NkOwnerIdle -Seconds $IdleSec -TimeoutSec $IdleTimeoutSec
+    Assert-NkNoGame
     [NkLive.Normal]::WatchOwnerFromNow()
     if ($Fresh -and (Test-Path $DataDir)) { Remove-Item -Recurse -Force $DataDir }
     New-Item -ItemType Directory -Force $DataDir | Out-Null

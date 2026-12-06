@@ -22,7 +22,8 @@ public class LiveScriptsTests
     /// The script without comments: <# … #> blocks and lines starting with # or //.
     static string Code(string file)
     {
-        var text = File.ReadAllText(Path.Combine(LiveDir, file));
+        // The PC checks out with core.autocrlf: compare with \n line ends everywhere.
+        var text = File.ReadAllText(Path.Combine(LiveDir, file)).Replace("\r\n", "\n");
         text = Regex.Replace(text, "<#.*?#>", "", RegexOptions.Singleline);
         return string.Join('\n', text.Split('\n').Where(l =>
         {
@@ -216,6 +217,10 @@ public class LiveScriptsTests
         var watch = start.IndexOf("[NkLive.Normal]::WatchOwnerFromNow()", StringComparison.Ordinal);
         var launch = start.IndexOf("LaunchMaximized", StringComparison.Ordinal);
         Assert.True(idle >= 0 && watch > idle && launch > watch, "wait for idle, watch, then launch");
+        // Idle with a fullscreen window in front (a video, a game) is not free: it waits.
+        Assert.Contains("while ([NkLive.Normal]::IdleMs() -lt $Seconds * 1000 -or [NkLive.Normal]::CheckGame())", module);
+        Assert.True(start.IndexOf("Assert-NkNoGame", idle, StringComparison.Ordinal) is var again && again > idle && again < launch,
+            "check for a game again right before the launch");
         // The owner's input minimizes our windows and stops the run with exit 7.
         Assert.Contains("OwnerReason = \"input from the owner\";\n            MinimizeOurs();", module);
         Assert.Contains("if ([NkLive.Normal]::OwnerReason) { throw \"OWNER:", module);
