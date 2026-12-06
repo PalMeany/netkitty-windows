@@ -65,7 +65,7 @@ public sealed partial class FilePaneView : UserControl
             case nameof(FilePaneModel.Phase):
                 ShowConnectionState();
                 break;
-            case nameof(FilePaneModel.Filter) when Model.Filter.Length == 0 && FocusManager.GetFocusedElement(XamlRoot) != FilterBox:
+            case nameof(FilePaneModel.Filter) when Model.Filter.Length == 0 && !ReferenceEquals(FocusManager.GetFocusedElement(XamlRoot), FilterBox):
                 ShowFilterBox(false);
                 break;
         }

@@ -23,6 +23,7 @@ public static class SftpUi
     public const string UploadGlyph = "\uE898";
     public const string DownloadGlyph = "\uE896";
     public const string CopyGlyph = "\uE8C8";
+    public const string CheckGlyph = "\uE73E";
     public const string ChevronGlyph = "\uE76C";
 
     public static string Glyph(TransferDirection direction) => direction switch
