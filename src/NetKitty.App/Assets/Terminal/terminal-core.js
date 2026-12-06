@@ -63,65 +63,50 @@
 
   // ---- Keys ---------------------------------------------------------------------------
   // Keys the app takes before the shell sees them. WebView2 keeps keyboard focus, so the
-  // host never gets these as accelerators: the page names them and hands them over.
-  //
-  // The Mac uses Command, which no shell sees. On Windows the same letters with Ctrl are
-  // control characters the shell needs (Ctrl+W deletes a word, Ctrl+B is tmux's prefix,
-  // Ctrl+D ends input), so by default the terminal takes them with Ctrl+Shift, as Windows
-  // Terminal does. "ctrl" mode (Settings → Terminal) also takes the plain Ctrl letters,
-  // as the Mac takes Command ones. Ctrl+C always stays with the shell.
+  // window never gets these as accelerators: the page names them in the shell's own way
+  // ("Ctrl+Shift+T", as KeyCombo.Text in C#) and hands over those in the app's table
+  // (Shortcuts.cs, sent at init as `appKeys`). Ctrl+C and every other key stay the shell's.
 
-  var ARROWS = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down" };
-
-  // Letters with Ctrl+Shift, in every mode.
-  var CTRL_SHIFT = {
-    c: "copy", v: "paste", a: "select-all", f: "find", t: "reopen-tab", w: "close-tab",
-    k: "palette", j: "jump", b: "broadcast", s: "save-workspace", d: "split-right",
-    r: "reconnect", l: "clear-screen",
-  };
-  // Plain Ctrl letters the app takes in "ctrl" mode only.
-  var CTRL_MAC = {
-    f: "find", w: "close-tab", k: "palette", j: "jump", b: "broadcast", s: "save-workspace",
-    d: "split-right", r: "reconnect",
+  var CODE_NAMES = {
+    Backspace: "Backspace", Tab: "Tab", Enter: "Enter", NumpadEnter: "Enter", Escape: "Esc",
+    PageUp: "PageUp", PageDown: "PageDown", End: "End", Home: "Home",
+    ArrowLeft: "Left", ArrowUp: "Up", ArrowRight: "Right", ArrowDown: "Down", Delete: "Delete",
+    Equal: "=", NumpadAdd: "=", Minus: "-", NumpadSubtract: "-", Comma: ",", Period: ".",
+    BracketLeft: "[", BracketRight: "]", Backquote: "`",
   };
 
-  // `event` needs key, code, ctrlKey, shiftKey, altKey, metaKey. `mode` is "ctrl-shift"
-  // (the default) or "ctrl". Returns the shortcut's name, or null for a key that goes to
-  // the terminal.
-  function shortcutFor(event, mode) {
-    if (!event) return null;
-    var ctrl = !!event.ctrlKey, shift = !!event.shiftKey, alt = !!event.altKey;
-    if (event.metaKey) return null;
-    var key = event.key || "";
-    var code = event.code || "";
-    var letter = code.indexOf("Key") === 0 ? code.slice(3).toLowerCase() : null;
-    var digit = code.indexOf("Digit") === 0 ? code.slice(5) : null;
+  // The key's name as Shortcuts.cs writes it, from the physical key, or null.
+  function keyName(code) {
+    if (!code) return null;
+    if (/^Key[A-Z]$/.test(code)) return code.slice(3);
+    if (/^Digit[0-9]$/.test(code)) return code.slice(5);
+    if (/^Numpad[0-9]$/.test(code)) return code.slice(6);
+    if (/^F([1-9]|1[0-2])$/.test(code)) return code;
+    return CODE_NAMES[code] || null;
+  }
 
-    if (ctrl && alt && !shift && ARROWS[key]) return "focus-" + ARROWS[key];
-    if (ctrl && alt && shift && letter === "d") return "split-down";
-    if (alt) return null; // AltGr arrives as Ctrl+Alt and types characters.
+  // "Ctrl+Alt+Shift+Key" for a key event, or null. AltGr (which Windows reports as Ctrl+Alt)
+  // types characters, so it is never a shortcut.
+  function comboFor(event) {
+    if (!event || event.metaKey) return null;
+    if (event.getModifierState && event.getModifierState("AltGraph")) return null;
+    var name = keyName(event.code);
+    if (!name) return null;
+    var caps = [];
+    if (event.ctrlKey) caps.push("Ctrl");
+    if (event.altKey) caps.push("Alt");
+    if (event.shiftKey) caps.push("Shift");
+    caps.push(name);
+    return caps.join("+");
+  }
 
-    if (ctrl && shift) {
-      if (letter && CTRL_SHIFT[letter]) return CTRL_SHIFT[letter];
-      if (key === "Tab") return "previous-tab";
-      if (key === "Enter") return "maximize-pane";
-      if (code === "Period") return "side-panel";
-      return null;
-    }
-    if (ctrl) {
-      if (letter === "t") return "new-tab";
-      if (mode === "ctrl" && letter && CTRL_MAC[letter]) return CTRL_MAC[letter];
-      if (digit && digit !== "0") return "tab-" + digit;
-      if (key === "Tab") return "next-tab";
-      if (key === "=" || key === "+" || code === "NumpadAdd") return "font-bigger";
-      if (key === "-" || code === "NumpadSubtract") return "font-smaller";
-      if (key === "0" || code === "Numpad0") return "font-reset";
-      if (key === ",") return "settings";
-      if (key === "Insert") return "copy";
-      return null;
-    }
-    if (shift && key === "Insert") return "paste";
-    return null;
+  // The app's combo for this event, when the app's table has it; otherwise null and the key
+  // goes to the terminal. `appKeys` is a list or an object used as a set.
+  function shortcutFor(event, appKeys) {
+    var combo = comboFor(event);
+    if (!combo || !appKeys) return null;
+    if (Array.isArray(appKeys)) return appKeys.indexOf(combo) >= 0 ? combo : null;
+    return appKeys[combo] ? combo : null;
   }
 
   // ---- Mouse --------------------------------------------------------------------------
@@ -219,7 +204,7 @@
     init: 1, options: 1, output: 1, text: 1, paste: 1, focus: 1, blur: 1, search: 1,
     searchClear: 1, selectAll: 1, clearSelection: 1, copy: 1, clear: 1, reset: 1,
     scrollToBottom: 1, fit: 1, getText: 1, resizeTo: 1, flash: 1, overlay: 1,
-    readLine: 1, suggestions: 1, hideSuggestions: 1,
+    readLine: 1, suggestions: 1, hideSuggestions: 1, scrollToTop: 1, scrollPages: 1,
   };
   function parseMessage(data) {
     var message = data;
@@ -240,6 +225,7 @@
     xtermOptions: xtermOptions,
     searchDecorations: searchDecorations,
     shortcutFor: shortcutFor,
+    comboFor: comboFor,
     rightClickAction: rightClickAction,
     AckCounter: AckCounter,
     tailText: tailText,

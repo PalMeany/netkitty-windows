@@ -164,6 +164,11 @@ public sealed partial class TerminalSessionModel : ObservableObject
     /// Connects if needed, then opens a shell. Also what Reconnect does.
     public async Task Start()
     {
+        if (viewer is not null)
+        {
+            StartViewing(viewer);
+            return;
+        }
         var current = ++generation;
         ApplySettings();
         pool.NotifyStarting(this);
@@ -393,6 +398,12 @@ public sealed partial class TerminalSessionModel : ObservableObject
     /// Ends this pane's shell. The connection stays while another pane uses it.
     public void Disconnect()
     {
+        if (viewer is not null)
+        {
+            viewer.Leave("You left the session.");
+            Phase = new SessionPhase.Ended(null);
+            return;
+        }
         StopAutoReconnect();
         generation++;
         openCancel?.Cancel();
@@ -555,6 +566,49 @@ public sealed partial class TerminalSessionModel : ObservableObject
         OnPropertyChanged(nameof(EndedLine));
     }
 
+    // ---- Watching someone else's session ----
+
+    MultiplayerViewer? viewer;
+
+    /// The owner's size while watching a shared session: the page draws at it rather than
+    /// fitting the pane.
+    [ObservableProperty] private (int Cols, int Rows)? fixedSize;
+
+    /// Watching another person's shared terminal, not a shell of our own.
+    public bool IsViewer => viewer is not null;
+    public MultiplayerViewer? Viewer => viewer;
+
+    /// Makes this pane a viewer of a shared session. Call before `Start`.
+    public void Watch(MultiplayerViewer watching) => viewer = watching;
+
+    void StartViewing(MultiplayerViewer watching)
+    {
+        Phase = new SessionPhase.Connecting();
+        StreamLog = ConnectionLog.Begin(null, Now()).Opening("the shared session", Now());
+        if (watching.Start(new ViewerScreen(this)) is { } error)
+        {
+            Phase = new SessionPhase.Failed(error);
+            StreamLog = StreamLog.Fail(error, Now());
+            return;
+        }
+        Phase = new SessionPhase.Running();
+        StreamLog = StreamLog.Opened("The shared session", Now());
+    }
+
+    sealed class ViewerScreen(TerminalSessionModel pane) : IMultiplayerScreen
+    {
+        public void Show(byte[] bytes)
+        {
+            pane.screen.Show(bytes);
+            pane.Tail.Append(bytes);
+        }
+
+        public void Resize(int cols, int rows) => pane.FixedSize = (cols, rows);
+
+        /// The viewer has already written the reason into the terminal.
+        public void Ended(string message) => pane.Phase = new SessionPhase.Ended(null);
+    }
+
     // ---- Recording output ----
 
     /// Starts writing output to a new file. Output from before this is not in it.
@@ -603,6 +657,12 @@ public sealed partial class TerminalSessionModel : ObservableObject
 
     public void Send(byte[] bytes)
     {
+        if (viewer is not null)
+        {
+            // A viewer's keys reach the owner's shell only when the owner lets them type.
+            if (viewer.CanType && IsLive) viewer.Write(bytes);
+            return;
+        }
         if (BackspaceSendsControlH && Array.IndexOf(bytes, (byte)0x7f) >= 0)
         {
             bytes = (byte[])bytes.Clone();
@@ -618,7 +678,7 @@ public sealed partial class TerminalSessionModel : ObservableObject
     /// A live resize reports every step. Only where it stops matters to the server.
     public void SizeChanged(int cols, int rows)
     {
-        if (cols <= 0 || rows <= 0) return;
+        if (cols <= 0 || rows <= 0 || viewer is not null) return;
         Size = (cols, rows);
         SizeTapped?.Invoke(cols, rows);
         resizeDelay?.Cancel();

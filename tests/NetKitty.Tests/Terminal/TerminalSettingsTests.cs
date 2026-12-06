@@ -58,15 +58,20 @@ public class TerminalSettingsTests : IDisposable
     {
         var settings = new TerminalSettings(new MemoryPreferenceStore())
         {
-            CursorShape = CursorShape.Underline, Bell = BellMode.Visual, AppKeys = TerminalAppKeys.Ctrl,
+            CursorShape = CursorShape.Underline, Bell = BellMode.Visual,
         };
         var options = settings.PageOptions(TerminalTheme.Named("nord")!);
         Assert.Equal("underline", options["cursorStyle"]);
         Assert.Equal("visual", options["bell"]);
-        Assert.Equal("ctrl", options["appKeys"]);
+        var keys = (IReadOnlyList<string>)options["appKeys"];
+        Assert.Contains("Ctrl+Shift+C", keys);
+        Assert.Contains("Ctrl+Shift+V", keys);
+        Assert.Contains("Ctrl+Alt+Left", keys);
+        Assert.DoesNotContain("Ctrl+C", keys);
+        Assert.DoesNotContain("Ctrl+D", keys);
+        Assert.DoesNotContain("Ctrl+N", keys); // the shell's next-history
         Assert.Equal("copyorpaste", options["rightClick"]);
         Assert.Equal("#2e3440", ((IReadOnlyDictionary<string, string>)options["theme"])["background"]);
-        Assert.Equal(TerminalAppKeys.CtrlShift, new TerminalSettings(new MemoryPreferenceStore()).AppKeys);
     }
 
     [Fact]

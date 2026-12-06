@@ -196,5 +196,9 @@ public class TerminalHubTests : IDisposable
         public void Paste() { }
         public void SelectAll() { }
         public void ClearScreen() { }
+        public int Scrolled;
+        public void ScrollToTop() => Scrolled = -1000;
+        public void ScrollToBottom() => Scrolled = 1000;
+        public void ScrollPages(int pages) => Scrolled += pages;
     }
 }

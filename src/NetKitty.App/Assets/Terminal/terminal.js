@@ -14,7 +14,7 @@
 // Page → C#:
 //   ready, started {cols, rows, renderer}, input {data}, binary {data: base64},
 //   resize {cols, rows}, ack {bytes}, title {title}, bell, copy {text}, selection
-//   {hasSelection}, shortcut {name}, contextMenu {x, y, hasSelection}, focus {focused},
+//   {hasSelection}, key {combo}, shortcut {name}, contextMenu {x, y, hasSelection}, focus {focused},
 //   searchResults {index, count}, bufferText {id, text, line}, renderer {name}, error {message}
 (function () {
   "use strict";
@@ -165,14 +165,9 @@
           return false;
         }
       }
-      var name = core.shortcutFor(event, settings.appKeys);
-      if (!name) return true;
-      if (event.type === "keydown") {
-        if (name === "copy") copySelection(false);
-        else if (name === "select-all") term.selectAll();
-        else if (name === "clear-screen") term.clear();
-        else post({ type: "shortcut", name: name });
-      }
+      var combo = core.shortcutFor(event, settings.appKeys);
+      if (!combo) return true;
+      if (event.type === "keydown") post({ type: "key", combo: combo });
       event.preventDefault();
       return false;
     });
@@ -363,6 +358,8 @@
       case "clear": term.clear(); break;
       case "reset": term.reset(); break;
       case "scrollToBottom": term.scrollToBottom(); break;
+      case "scrollToTop": term.scrollToTop(); break;
+      case "scrollPages": term.scrollPages(message.pages | 0); break;
       case "selectAll": term.selectAll(); break;
       case "clearSelection": term.clearSelection(); break;
       case "copy": copySelection(false); break;

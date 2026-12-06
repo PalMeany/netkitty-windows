@@ -40,51 +40,32 @@ const key = (code, mods = {}, keyName) => ({
   ctrlKey: !!mods.ctrl, shiftKey: !!mods.shift, altKey: !!mods.alt, metaKey: false,
 });
 
-test("Ctrl+C and the other control keys stay with the shell", () => {
-  for (const letter of "cdzlrawkbsfjeu") {
-    assert.equal(core.shortcutFor(key("Key" + letter.toUpperCase(), { ctrl: true })), null, "Ctrl+" + letter);
-  }
-  assert.equal(core.shortcutFor(key("KeyA")), null);
-  assert.equal(core.shortcutFor(key("Enter", {}, "Enter")), null);
+const APP_KEYS = ["Ctrl+T", "Ctrl+W", "Ctrl+Shift+C", "Ctrl+Shift+V", "Ctrl+Shift+B", "Ctrl+Alt+Left",
+  "Ctrl+3", "Ctrl+=", "Alt+Shift+=", "F6", "Shift+F3", "Ctrl+Shift+Enter", "Ctrl+Tab"];
+
+test("keys are named as the shell's table names them", () => {
+  assert.equal(core.comboFor(key("KeyT", { ctrl: true, shift: true })), "Ctrl+Shift+T");
+  assert.equal(core.comboFor(key("ArrowLeft", { ctrl: true, alt: true }, "ArrowLeft")), "Ctrl+Alt+Left");
+  assert.equal(core.comboFor(key("Equal", { alt: true, shift: true }, "+")), "Alt+Shift+=");
+  assert.equal(core.comboFor(key("F6", {}, "F6")), "F6");
+  assert.equal(core.comboFor(key("Numpad3", { ctrl: true }, "3")), "Ctrl+3");
+  assert.equal(core.comboFor(key("IntlBackslash", { ctrl: true }, "<")), null);
 });
 
-test("Ctrl+Shift letters are the app's, as in Windows Terminal", () => {
-  assert.equal(core.shortcutFor(key("KeyC", { ctrl: true, shift: true })), "copy");
-  assert.equal(core.shortcutFor(key("KeyV", { ctrl: true, shift: true })), "paste");
-  assert.equal(core.shortcutFor(key("KeyF", { ctrl: true, shift: true })), "find");
-  assert.equal(core.shortcutFor(key("KeyB", { ctrl: true, shift: true })), "broadcast");
-  assert.equal(core.shortcutFor(key("KeyS", { ctrl: true, shift: true })), "save-workspace");
-  assert.equal(core.shortcutFor(key("KeyW", { ctrl: true, shift: true })), "close-tab");
-  assert.equal(core.shortcutFor(key("Enter", { ctrl: true, shift: true }, "Enter")), "maximize-pane");
-  assert.equal(core.shortcutFor(key("Insert", { shift: true }, "Insert")), "paste");
-  assert.equal(core.shortcutFor(key("Insert", { ctrl: true }, "Insert")), "copy");
-});
-
-test("Ctrl mode takes the Mac's Command letters, but never Ctrl+C", () => {
-  assert.equal(core.shortcutFor(key("KeyF", { ctrl: true }), "ctrl"), "find");
-  assert.equal(core.shortcutFor(key("KeyB", { ctrl: true }), "ctrl"), "broadcast");
-  assert.equal(core.shortcutFor(key("KeyS", { ctrl: true }), "ctrl"), "save-workspace");
-  assert.equal(core.shortcutFor(key("KeyC", { ctrl: true }), "ctrl"), null);
-  assert.equal(core.shortcutFor(key("KeyD", { ctrl: true }), "ctrl"), "split-right");
-});
-
-test("tabs, fonts and pane focus", () => {
-  assert.equal(core.shortcutFor(key("KeyT", { ctrl: true })), "new-tab");
-  assert.equal(core.shortcutFor(key("Digit3", { ctrl: true }, "3")), "tab-3");
-  assert.equal(core.shortcutFor(key("Digit0", { ctrl: true }, "0")), "font-reset");
-  assert.equal(core.shortcutFor(key("Equal", { ctrl: true }, "=")), "font-bigger");
-  assert.equal(core.shortcutFor(key("Minus", { ctrl: true }, "-")), "font-smaller");
-  assert.equal(core.shortcutFor(key("Tab", { ctrl: true }, "Tab")), "next-tab");
-  assert.equal(core.shortcutFor(key("Tab", { ctrl: true, shift: true }, "Tab")), "previous-tab");
-  assert.equal(core.shortcutFor(key("ArrowLeft", { ctrl: true, alt: true }, "ArrowLeft")), "focus-left");
-  assert.equal(core.shortcutFor(key("ArrowDown", { ctrl: true, alt: true }, "ArrowDown")), "focus-down");
-  assert.equal(core.shortcutFor(key("KeyD", { ctrl: true, alt: true, shift: true })), "split-down");
+test("only keys in the app's table are taken; Ctrl+C stays with the shell", () => {
+  assert.equal(core.shortcutFor(key("KeyC", { ctrl: true }), APP_KEYS), null);
+  assert.equal(core.shortcutFor(key("KeyD", { ctrl: true }), APP_KEYS), null);
+  assert.equal(core.shortcutFor(key("KeyC", { ctrl: true, shift: true }), APP_KEYS), "Ctrl+Shift+C");
+  assert.equal(core.shortcutFor(key("KeyW", { ctrl: true }), APP_KEYS), "Ctrl+W");
+  assert.equal(core.shortcutFor(key("Tab", { ctrl: true }, "Tab"), APP_KEYS), "Ctrl+Tab");
+  assert.equal(core.shortcutFor(key("Enter", {}, "Enter"), APP_KEYS), null);
+  assert.equal(core.shortcutFor(key("KeyA"), APP_KEYS), null);
+  assert.equal(core.shortcutFor(key("KeyT", { ctrl: true }), null), null);
 });
 
 test("AltGr characters are typed, not taken", () => {
-  // AltGr+Q is @ on a German layout; Windows reports Ctrl+Alt.
-  assert.equal(core.shortcutFor(key("KeyQ", { ctrl: true, alt: true }, "@")), null);
-  assert.equal(core.shortcutFor(key("Digit7", { ctrl: true, alt: true }, "{")), null);
+  const altGr = Object.assign(key("ArrowLeft", { ctrl: true, alt: true }, "ArrowLeft"), { getModifierState: (m) => m === "AltGraph" });
+  assert.equal(core.shortcutFor(altGr, APP_KEYS), null);
 });
 
 test("right click copies a selection, else pastes", () => {
@@ -210,7 +191,7 @@ test("output is written as bytes and acknowledged", () => {
 
 test("typing, pasting and shortcuts reach C#", () => {
   const page = loadPage();
-  page.send({ type: "init", options: {} });
+  page.send({ type: "init", options: { appKeys: APP_KEYS } });
   const term = page.term();
   term.handlers.data("ls\r");
   assert.deepEqual(page.posted.at(-1), { type: "input", data: "ls\r" });
@@ -221,18 +202,18 @@ test("typing, pasting and shortcuts reach C#", () => {
   const event = Object.assign(key("KeyB", { ctrl: true, shift: true }), { preventDefault: () => { prevented.value = true; } });
   assert.equal(term.keyHandler(event), false);
   assert.ok(prevented.value);
-  assert.deepEqual(page.posted.at(-1), { type: "shortcut", name: "broadcast" });
+  assert.deepEqual(page.posted.at(-1), { type: "key", combo: "Ctrl+Shift+B" });
 
   const ctrlC = Object.assign(key("KeyC", { ctrl: true }), { preventDefault() {} });
   assert.equal(term.keyHandler(ctrlC), true, "Ctrl+C goes to xterm.js, which sends ^C");
 });
 
-test("Ctrl+Shift+C copies the selection; right click copies, then pastes", () => {
+test("right click copies the selection, then pastes", () => {
   const page = loadPage();
   page.send({ type: "init", options: { rightClick: "copyorpaste" } });
   const term = page.term();
   term.selection = "secret-free text";
-  term.keyHandler(Object.assign(key("KeyC", { ctrl: true, shift: true }), { preventDefault() {} }));
+  page.send({ type: "copy" });
   assert.deepEqual(page.posted.at(-1), { type: "copy", text: "secret-free text" });
 
   page.hostListeners.contextmenu({ preventDefault() {}, clientX: 1, clientY: 2 });

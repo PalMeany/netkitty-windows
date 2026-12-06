@@ -1,7 +1,10 @@
 using System.Collections.Specialized;
-using System.ComponentModel;
+using NetKitty.Core.Ffi;
+using NetKitty.Logic.Settings;
 using NetKitty.Logic.Shell;
+using NetKitty.Logic.Sftp;
 using NetKitty.Logic.Terminal;
+using NetKitty.Logic.Workspace;
 
 namespace NetKitty.Logic.App;
 
@@ -9,16 +12,52 @@ namespace NetKitty.Logic.App;
 public sealed partial class AppModel
 {
     TerminalHub? terminal;
-    bool reopened;
     CancellationTokenSource? recordDelay;
+    /// Terminal tabs closed this run, newest last, for Reopen Closed Tab.
+    readonly List<SavedTab> closedTerminalTabs = [];
 
     /// Terminal tabs' shared state. Made on first use, on the UI thread.
     public TerminalHub Terminal => terminal ??= MakeTerminal();
 
+    partial void InitTerminal()
+    {
+        Palette.OpenHost = host => Terminal.OpenTerminal(host);
+        RegisterTerminalCommands();
+        Adopted += core =>
+        {
+            Pool.Core = core;
+            if (terminal is not null) terminal.Multiplayer.Backend = new CoreMultiplayerBackend(core);
+            SftpConnector ??= new PoolSftpConnector(Pool, () => Core is { } c ? new CoreSftpConnector(c, Sftp.Prompts, Sftp.Prompts) : null);
+        };
+        // Last run's tabs come back at the first unlock, when Settings asks for it.
+        Unlocked += () =>
+        {
+            if (reopenedTerminalTabs) return;
+            reopenedTerminalTabs = true;
+            if (Terminal.Workspaces.ReopenTabs) Terminal.ReopenTabs();
+        };
+        // Sharing ends when the vault locks or the account leaves this device.
+        Locking += () => terminal?.Multiplayer.StopAll("NetKitty locked.");
+        SignedOut += _ => terminal?.Multiplayer.StopAll("You signed out.");
+        VaultRemoved += () =>
+        {
+            foreach (var item in Tabs.Items.Where(i => i.Content is TerminalTabModel).ToList()) Tabs.Items.Remove(item);
+        };
+        Tabs.TabClosed += item =>
+        {
+            if (item.Content is TerminalTabModel tab && tab.Panes.Count > 0 && tab.Snapshot() is { } saved)
+            {
+                closedTerminalTabs.Add(saved);
+                if (closedTerminalTabs.Count > 20) closedTerminalTabs.RemoveAt(0);
+            }
+        };
+    }
+
+    bool reopenedTerminalTabs;
+
     TerminalHub MakeTerminal()
     {
-        var environment = new TerminalEnvironment(Environment.DataDirectory,
-            JsonPreferenceStore.InDataDirectory(Environment.DataDirectory));
+        var environment = new TerminalEnvironment(Environment.DataDirectory, new AppPreferences(Preferences));
         TerminalEnvironment.Shared = environment;
         var hub = new TerminalHub(Pool, environment, Environment.SecretStore, () => Core)
         {
@@ -31,7 +70,8 @@ public sealed partial class AppModel
                 foreach (var item in Tabs.Items.Where(i => ReferenceEquals(i.Content, tab)).ToList()) Tabs.Items.Remove(item);
             },
         };
-        hub.Multiplayer.Backend = Core is { } core ? new CoreMultiplayerBackend(core) : null;
+        if (Core is { } core) hub.Multiplayer.Backend = new CoreMultiplayerBackend(core);
+        hub.AppShortcut += name => { if (name == "settings-ai") SettingsRequested?.Invoke(SettingsPage.AI); };
         Tabs.Items.CollectionChanged += TerminalTabsChanged;
         Tabs.PropertyChanged += (_, e) =>
         {
@@ -39,36 +79,26 @@ public sealed partial class AppModel
             hub.Panel.ActivePaneChanged();
             ScheduleRecordTabs();
         };
-        // Reopens last run's tabs once, at the first unlock, when Settings asks for it.
-        PropertyChanged += (_, e) =>
-        {
-            if (e.PropertyName != nameof(Phase) || Phase != AppPhase.Unlocked || reopened) return;
-            reopened = true;
-            if (hub.Workspaces.ReopenTabs) hub.ReopenTabs();
-        };
-        if (Phase == AppPhase.Unlocked && !reopened)
-        {
-            reopened = true;
-            if (hub.Workspaces.ReopenTabs) hub.ReopenTabs();
-        }
         return hub;
     }
 
-    /// Opens a terminal tab on a saved host, connecting at once.
-    public TerminalTabModel OpenTerminal(NetKitty.Core.Ffi.HostRecord host) => Terminal.OpenTerminal(host);
+    /// Asks the window for Settings at a page, as Ask AI's Open Settings does.
+    public event Action<SettingsPage>? SettingsRequested;
 
-    /// Adds a terminal tab to the tab strip and keeps its title in step.
+    /// Opens a terminal tab on a saved host, connecting at once.
+    public TerminalTabModel OpenTerminal(HostRecord host) => Terminal.OpenTerminal(host);
+
+    /// Adds a terminal tab to the tab strip; the strip mirrors its title and status.
     void ShowTerminalTab(TerminalTabModel tab)
     {
-        var item = new TabItem { Kind = TabKind.Terminal, Content = tab, Title = tab.Title };
         tab.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName is nameof(TerminalTabModel.Title) or null) item.Title = tab.Title;
-            if (e.PropertyName is nameof(TerminalTabModel.Focused) && ReferenceEquals(Tabs.Selected, item))
+            if (e.PropertyName is nameof(TerminalTabModel.Focused)
+                && Tabs.Selected is { } selected && ReferenceEquals(selected.Content, tab))
                 terminal?.Panel.ActivePaneChanged();
             if (e.PropertyName is nameof(TerminalTabModel.LayoutVersion) or nameof(TerminalTabModel.CustomTitle)) ScheduleRecordTabs();
         };
-        Tabs.Add(item);
+        Tabs.Add(new TabItem { Kind = TabKind.Terminal, Content = tab });
     }
 
     /// What is open goes to disk half a second after the last change, for the next launch.
@@ -78,13 +108,11 @@ public sealed partial class AppModel
         recordDelay?.Cancel();
         var delay = new CancellationTokenSource();
         recordDelay = delay;
-        var context = SynchronizationContext.Current;
         _ = Task.Delay(500, delay.Token).ContinueWith(t =>
         {
             if (t.IsCanceled) return;
-            void Record() => hub.RecordOpenTabs(Tabs.Items.Select(i => i.Content).OfType<TerminalTabModel>(),
-                Tabs.Selected?.Content as TerminalTabModel);
-            if (context is null) Record(); else context.Post(_ => Record(), null);
+            Post(() => hub.RecordOpenTabs(Tabs.Items.Select(i => i.Content).OfType<TerminalTabModel>(),
+                Tabs.Selected?.Content as TerminalTabModel));
         }, TaskScheduler.Default);
     }
 
@@ -98,5 +126,124 @@ public sealed partial class AppModel
             if (item.Content is TerminalTabModel tab && !Tabs.Items.Any(i => ReferenceEquals(i.Content, tab)))
                 Terminal.TabClosed(tab);
         }
+    }
+
+    // ---- Commands ----
+
+    TerminalTabModel? ActiveTerminal => Tabs.Selected?.Content as TerminalTabModel;
+    TerminalSessionModel? ActivePane => ActiveTerminal?.Focused;
+    ITerminalPaneView? ActiveView => ActivePane?.View;
+
+    /// The terminal's commands, for its keys (sent from the page through `Commands`), the
+    /// palette and the menus.
+    void RegisterTerminalCommands()
+    {
+        bool InTerminal() => ActiveTerminal is { Panes.Count: > 0 };
+        void On(ShortcutAction action, Action run) => Commands.Register(action, run, InTerminal);
+
+        On(ShortcutAction.Copy, () => ActiveView?.CopySelection());
+        On(ShortcutAction.Paste, () => ActiveView?.Paste());
+        On(ShortcutAction.SelectAll, () => ActiveView?.SelectAll());
+        On(ShortcutAction.ClearScreen, () => ActiveView?.ClearScreen());
+        On(ShortcutAction.Find, () => Terminal.Panel.OpenSearch());
+        On(ShortcutAction.FindNext, () => { Terminal.Panel.Show(TerminalPanelPage.Search); Terminal.Panel.FindNext(); });
+        On(ShortcutAction.FindPrevious, () => { Terminal.Panel.Show(TerminalPanelPage.Search); Terminal.Panel.FindPrevious(); });
+        On(ShortcutAction.ScrollToTop, () => ActiveView?.ScrollToTop());
+        On(ShortcutAction.ScrollToBottom, () => ActiveView?.ScrollToBottom());
+        On(ShortcutAction.PageUp, () => ActiveView?.ScrollPages(-1));
+        On(ShortcutAction.PageDown, () => ActiveView?.ScrollPages(1));
+        On(ShortcutAction.BiggerText, () => Terminal.Settings.IncreaseFont());
+        On(ShortcutAction.SmallerText, () => Terminal.Settings.DecreaseFont());
+        On(ShortcutAction.ActualSize, () => Terminal.Settings.ResetFont());
+        On(ShortcutAction.SidePanel, () => Terminal.Panel.Toggle());
+        On(ShortcutAction.Reconnect, () =>
+        {
+            if (ActivePane is not { } pane) return;
+            if (pane.ReconnectSecondsLeft is not null) pane.ReconnectNow(); else pane.Reconnect();
+        });
+        On(ShortcutAction.Disconnect, () => ActivePane?.Disconnect());
+
+        On(ShortcutAction.SplitRight, () => ActiveTerminal?.SplitFocused(SplitAxis.Horizontal));
+        On(ShortcutAction.SplitDown, () => ActiveTerminal?.SplitFocused(SplitAxis.Vertical));
+        On(ShortcutAction.SplitWithHost, () =>
+        {
+            if (ActiveTerminal is not { } tab) return;
+            ShowPalette(PaletteMode.Hosts, host => tab.Split(host.Id ?? "", host.Label, SplitAxis.Horizontal), "Split with…");
+        });
+        On(ShortcutAction.NextPane, () => ActiveTerminal?.FocusNext());
+        On(ShortcutAction.PreviousPane, () => ActiveTerminal?.FocusPrevious());
+        Commands.Register(ShortcutAction.FocusPane, index =>
+        {
+            PaneDirection[] directions = [PaneDirection.Left, PaneDirection.Right, PaneDirection.Up, PaneDirection.Down];
+            if (index >= 0 && index < directions.Length) ActiveTerminal?.Focus(directions[index]);
+        }, InTerminal);
+        On(ShortcutAction.MaximizePane, () => ActiveTerminal?.ToggleZoom());
+        Commands.Register(ShortcutAction.MovePaneToNewTab, MovePaneToNewTab, () => ActiveTerminal?.IsSplit == true);
+        On(ShortcutAction.Broadcast, () => { if (ActiveTerminal is { } tab) tab.Broadcast = !tab.Broadcast; });
+        On(ShortcutAction.SaveWorkspace, () => { if (ActiveTerminal is { } tab) Terminal.RequestSaveWorkspace(tab); });
+        // In a split tab, Close closes the focused pane; the last pane closes the tab.
+        Commands.Register(ShortcutAction.CloseTab, () => ActiveTerminal?.CloseFocused(), () => ActiveTerminal?.IsSplit == true);
+        Commands.Register(ShortcutAction.ReopenClosedTab, ReopenClosedTerminalTab, () => closedTerminalTabs.Count > 0);
+        On(ShortcutAction.DuplicateTab, DuplicateTerminalTab);
+    }
+
+    void MovePaneToNewTab()
+    {
+        if (ActiveTerminal is not { IsSplit: true } tab || tab.DetachPane(tab.Focused.Id) is not { } pane) return;
+        ShowTerminalTab(new TerminalTabModel(Pool, pane));
+    }
+
+    /// Ctrl+Shift+T: the last terminal tab closed this run, with the same hosts and layout.
+    public void ReopenClosedTerminalTab()
+    {
+        if (closedTerminalTabs.Count == 0) return;
+        var saved = closedTerminalTabs[^1];
+        closedTerminalTabs.RemoveAt(closedTerminalTabs.Count - 1);
+        Terminal.OpenSaved(saved);
+    }
+
+    /// Ctrl+Shift+D: the same hosts in the same layout, in a new tab.
+    public void DuplicateTerminalTab()
+    {
+        if (ActiveTerminal?.Snapshot() is { } saved) Terminal.OpenSaved(saved);
+    }
+}
+
+/// SFTP on the terminal's shared connection when one to the host is up, so files open
+/// without signing in again; otherwise the SFTP tab's own connection, with its own prompts.
+public sealed class PoolSftpConnector(ConnectionPool pool, Func<ISftpConnector?> fallback) : ISftpConnector
+{
+    public async Task<IFileSource> OpenAsync(string hostId, CancellationToken cancel)
+    {
+        if (pool.Connections.TryGetValue(hostId, out var connection)
+            && connection.IsConnected && connection.Ssh?.Connection is { } ssh)
+        {
+            var holder = Guid.NewGuid();
+            var ui = SynchronizationContext.Current;
+            void Release()
+            {
+                if (ui is null) pool.Release(hostId, holder);
+                else ui.Post(_ => pool.Release(hostId, holder), null);
+            }
+            pool.Acquire(hostId, holder);
+            try
+            {
+                connection.NoteOpening("SFTP");
+                var sftp = await RemoteFileSource.WithCancel(cancel, handle => ssh.OpenSftp(handle));
+                connection.NoteOpened("SFTP");
+                return new RemoteFileSource(hostId, sftp, async () =>
+                {
+                    try { await sftp.Close(); } catch (Exception) { /* the connection went */ }
+                    Release();
+                });
+            }
+            catch
+            {
+                Release();
+                throw;
+            }
+        }
+        if (fallback() is not { } other) throw new CoreException.Locked();
+        return await other.OpenAsync(hostId, cancel);
     }
 }

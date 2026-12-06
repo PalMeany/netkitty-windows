@@ -176,30 +176,85 @@ public sealed partial class TerminalHub : ObservableObject
     public void ReopenTabs()
     {
         if (Workspaces.OpenTabsToRestore() is not { } open) return;
-        foreach (var saved in open.Tabs)
+        foreach (var saved in open.Tabs) OpenSaved(saved);
+    }
+
+    /// A tab as it was saved (reopened, or duplicated), connecting at once. Hosts deleted since
+    /// are left out, with a note; null when none is left.
+    public TerminalTabModel? OpenSaved(SavedTab saved)
+    {
+        var made = new Dictionary<Guid, TerminalSessionModel>();
+        var (layout, dropped) = saved.Restore(HostExists, pane =>
         {
-            var made = new Dictionary<Guid, TerminalSessionModel>();
-            var (layout, dropped) = saved.Restore(HostExists, pane =>
-            {
-                var label = Pool.Vault.Host(pane.HostId)?.Label ?? Pool.Vault.SerialHost(pane.HostId)?.Label;
-                if (label is null) return null;
-                var model = Pool.NewPane(pane.HostId, label);
-                made[model.Id] = model;
-                return model.Id;
-            });
-            if (layout is null)
-            {
-                foreach (var pane in made.Values) pane.Close();
-                continue;
-            }
-            var tab = new TerminalTabModel(Pool, layout, layout.Panes.Select(id => made[id]))
-            {
-                CustomTitle = saved.Title,
-                Note = SavedWorkspace.DroppedNote(dropped),
-            };
-            ShowTab?.Invoke(tab);
-            tab.Start();
+            var label = Pool.Vault.Host(pane.HostId)?.Label ?? Pool.Vault.SerialHost(pane.HostId)?.Label;
+            if (label is null) return null;
+            var model = Pool.NewPane(pane.HostId, label);
+            made[model.Id] = model;
+            return model.Id;
+        });
+        if (layout is null)
+        {
+            foreach (var pane in made.Values) pane.Close();
+            return null;
         }
+        var tab = new TerminalTabModel(Pool, layout, layout.Panes.Select(id => made[id]))
+        {
+            CustomTitle = saved.Title,
+            Note = SavedWorkspace.DroppedNote(dropped),
+        };
+        ShowTab?.Invoke(tab);
+        tab.Start();
+        return tab;
+    }
+
+    /// Ctrl+S on a terminal tab: its view asks for a name and calls `SaveWorkspace`.
+    public event Action<TerminalTabModel>? SaveWorkspaceRequested;
+
+    public void RequestSaveWorkspace(TerminalTabModel tab) => SaveWorkspaceRequested?.Invoke(tab);
+
+    // ---- Multiplayer ----
+
+    /// Watches a shared session in a tab of its own. Returns why it can't, or null.
+    public string? JoinShared(MultiplayerTarget target)
+    {
+        MultiplayerViewer viewer;
+        try { viewer = Multiplayer.MakeViewer(target); }
+        catch (Exception error) { return MultiplayerText.Failure(error); }
+        var pane = Pool.NewPane("shared:" + Guid.NewGuid(), "Shared session");
+        pane.Watch(viewer);
+        Multiplayer.ViewerPanes.Add(pane.Id);
+        pane.Closed += () => Multiplayer.ViewerPanes.Remove(pane.Id);
+        var tab = new TerminalTabModel(Pool, pane);
+        ShowTab?.Invoke(tab);
+        _ = pane.Start();
+        return pane.Failure;
+    }
+
+    /// The Join a Session sheet's model.
+    public JoinSessionModel MakeJoin() => new(Multiplayer, JoinShared);
+
+    /// Shares a pane's terminal with the settings from the Share sheet. Its output and size
+    /// go to the share; viewers allowed to type reach its shell.
+    public async Task<MultiplayerShare> StartSharing(TerminalSessionModel pane, ShareSettings settings)
+    {
+        var share = Multiplayer.MakeShare(pane.Id, pane.Title);
+        share.WriteToShell = pane.Send;
+        share.CurrentSize = () => pane.Size;
+        Action<byte[]> output = bytes => share.TerminalOutput(bytes);
+        Action<int, int> resized = share.TerminalResized;
+        Action closed = () => share.Stop("The terminal was closed.");
+        pane.OutputTapped += output;
+        pane.SizeTapped += resized;
+        pane.Closed += closed;
+        share.OnFinished = () =>
+        {
+            pane.OutputTapped -= output;
+            pane.SizeTapped -= resized;
+            pane.Closed -= closed;
+        };
+        if (Multiplayer.Backend is not { } backend) throw new CoreException.NotSignedIn();
+        await share.Start(backend, settings);
+        return share;
     }
 
     // ---- Session logs ----

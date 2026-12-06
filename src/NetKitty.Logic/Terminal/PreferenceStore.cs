@@ -32,9 +32,10 @@ public sealed class JsonPreferenceStore : IPreferenceStore
         values = Load(path);
     }
 
-    /// `<data>/preferences.json`.
+    /// `<data>/terminal-preferences.json`, for a run with no app model (the app passes its own
+    /// preferences through `AppPreferences`).
     public static JsonPreferenceStore InDataDirectory(string dataDirectory) =>
-        new(Path.Combine(dataDirectory, "preferences.json"));
+        new(Path.Combine(dataDirectory, "terminal-preferences.json"));
 
     static JsonObject Load(string path)
     {
@@ -89,4 +90,18 @@ public sealed class MemoryPreferenceStore : IPreferenceStore
     public void Set(string key, bool value) => values[key] = value;
     public void Set(string key, double value) => values[key] = value;
     public void Set(string key, long value) => values[key] = value;
+}
+
+/// The app's preferences (`AppModel.Preferences`, one file for every area) as the terminal
+/// reads them.
+public sealed class AppPreferences(NetKitty.Logic.App.IPreferenceStore store) : IPreferenceStore
+{
+    public string? GetString(string key) => store.Contains(key) ? store.GetString(key) : null;
+    public bool? GetBool(string key) => store.Contains(key) ? store.GetBool(key) : null;
+    public double? GetDouble(string key) => store.Contains(key) ? store.GetDouble(key) : null;
+    public long? GetInt(string key) => store.Contains(key) ? store.GetInt(key) : null;
+    public void Set(string key, string? value) => store.Set(key, value);
+    public void Set(string key, bool value) => store.Set(key, value);
+    public void Set(string key, double value) => store.Set(key, value);
+    public void Set(string key, long value) => store.Set(key, (int)Math.Clamp(value, int.MinValue, int.MaxValue));
 }

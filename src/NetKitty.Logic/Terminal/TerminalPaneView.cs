@@ -12,6 +12,9 @@ public interface ITerminalPaneView
     void Paste();
     void SelectAll();
     void ClearScreen();
+    void ScrollToTop();
+    void ScrollToBottom();
+    void ScrollPages(int pages);
     /// The current match (from 0, or -1) and how many there are.
     event Action<int, int>? SearchResults;
 }

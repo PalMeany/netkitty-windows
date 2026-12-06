@@ -12,12 +12,6 @@ public enum BellMode { None, Sound, Visual }
 /// paste when there is none.
 public enum RightClickAction { CopyOrPaste, Paste, Menu }
 
-/// Which keys the terminal takes for the app. The Mac uses Command, which no shell sees; on
-/// Windows Ctrl+W, Ctrl+B, Ctrl+D and the like are the shell's, so by default the terminal
-/// takes Ctrl+Shift letters, as Windows Terminal does. `Ctrl` also takes Ctrl+F, Ctrl+W,
-/// Ctrl+K, Ctrl+J, Ctrl+B, Ctrl+S, Ctrl+D and Ctrl+R, as the Mac takes Command ones.
-/// Ctrl+C always stays with the shell.
-public enum TerminalAppKeys { CtrlShift, Ctrl }
 
 /// Font, colour and behaviour settings, shared by every terminal, as `TerminalSettings` on
 /// the Mac. Each change is saved at once.
@@ -61,7 +55,6 @@ public sealed partial class TerminalSettings : ObservableObject
         public const string AutoReconnect = "terminalAutoReconnect";
         public const string TerminalType = "terminalType";
         public const string RightClick = "terminalRightClick";
-        public const string AppKeys = "terminalAppKeys";
     }
 
     readonly IPreferenceStore store;
@@ -84,7 +77,6 @@ public sealed partial class TerminalSettings : ObservableObject
     /// `TERM` for new shells. A shell that is already open keeps what it started with.
     [ObservableProperty] private string terminalType;
     [ObservableProperty] private RightClickAction rightClick;
-    [ObservableProperty] private TerminalAppKeys appKeys;
 
     public TerminalSettings(IPreferenceStore store)
     {
@@ -106,7 +98,6 @@ public sealed partial class TerminalSettings : ObservableObject
         var type = store.GetString(Keys.TerminalType) ?? "";
         terminalType = TerminalTypes.Contains(type) ? type : DefaultTerminalType;
         rightClick = ParseEnum(store.GetString(Keys.RightClick), RightClickAction.CopyOrPaste);
-        appKeys = ParseEnum(store.GetString(Keys.AppKeys), TerminalAppKeys.CtrlShift);
     }
 
     static T ParseEnum<T>(string? text, T fallback) where T : struct, Enum =>
@@ -127,7 +118,6 @@ public sealed partial class TerminalSettings : ObservableObject
     partial void OnAutoReconnectChanged(bool value) => store.Set(Keys.AutoReconnect, value);
     partial void OnTerminalTypeChanged(string value) => store.Set(Keys.TerminalType, value);
     partial void OnRightClickChanged(RightClickAction value) => store.Set(Keys.RightClick, Stored(value));
-    partial void OnAppKeysChanged(TerminalAppKeys value) => store.Set(Keys.AppKeys, Stored(value));
 
     /// Everything the page draws or behaves by, as `terminal.js` reads it (see `xtermOptions`
     /// in terminal-core.js). The theme is the one the pane resolved, as it may be the host's.
@@ -142,7 +132,7 @@ public sealed partial class TerminalSettings : ObservableObject
         ["bell"] = Stored(Bell),
         ["selectToCopy"] = SelectToCopy,
         ["rightClick"] = Stored(RightClick),
-        ["appKeys"] = AppKeys == TerminalAppKeys.Ctrl ? "ctrl" : "ctrl-shift",
+        ["appKeys"] = AppKeysInTerminal,
         ["theme"] = theme.XtermTheme(),
         ["readOnly"] = readOnly,
     };
@@ -157,6 +147,12 @@ public sealed partial class TerminalSettings : ObservableObject
     public void IncreaseFont() => FontSize = Math.Min(MaxFontSize, FontSize + 1);
     public void DecreaseFont() => FontSize = Math.Max(MinFontSize, FontSize - 1);
     public void ResetFont() => FontSize = DefaultFontSize;
+
+    /// The keys the terminal page hands to the app instead of the shell: every App and
+    /// Terminal key of the shell's table (`Shortcuts`), as "Ctrl+Shift+T".
+    public static IReadOnlyList<string> AppKeysInTerminal { get; } = NetKitty.Logic.Shell.Shortcuts.All
+        .Where(s => s.Scope is NetKitty.Logic.Shell.ShortcutScope.App or NetKitty.Logic.Shell.ShortcutScope.Terminal)
+        .SelectMany(s => s.Combos).Select(c => c.Text).Distinct().ToList();
 
     /// The CSS font-family the page uses.
     public string FontFamilyCss() =>

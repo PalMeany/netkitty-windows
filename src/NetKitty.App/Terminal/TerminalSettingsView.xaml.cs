@@ -52,10 +52,6 @@ public sealed partial class TerminalSettingsView : UserControl
         Row(terminal, "Right click", "As in Windows Terminal: copy the selection, or paste when nothing is selected.",
             Choice([("Copy or paste", RightClickAction.CopyOrPaste), ("Paste", RightClickAction.Paste), ("Show a menu", RightClickAction.Menu)],
                 Settings.RightClick, "rightClick", v => Settings.RightClick = v));
-        Row(terminal, "App shortcuts in the terminal",
-            "Ctrl+Shift+letter leaves Ctrl+W, Ctrl+B, Ctrl+D and the rest to the shell, as Windows Terminal does. Ctrl+letter works as Command does on a Mac. Ctrl+C always goes to the shell.",
-            Choice([("Ctrl+Shift+letter", TerminalAppKeys.CtrlShift), ("Ctrl+letter", TerminalAppKeys.Ctrl)],
-                Settings.AppKeys, "appKeys", v => Settings.AppKeys = v));
         Row(terminal, "Bell", "A tab in the background shows a bell when it rings.",
             Choice([("None", BellMode.None), ("Sound", BellMode.Sound), ("Flash", BellMode.Visual)], Settings.Bell, "bell", v => Settings.Bell = v));
         Row(terminal, "Use bright colors for bold text", null,

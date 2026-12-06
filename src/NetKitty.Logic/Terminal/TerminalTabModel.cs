@@ -9,7 +9,7 @@ namespace NetKitty.Logic.Terminal;
 /// One terminal tab: one pane, or several in nested splits, as `SessionTab` on the Mac. The
 /// focused pane is what menus, the side panel and the tab's title act on. Use it from the UI
 /// thread.
-public sealed partial class TerminalTabModel : ObservableObject
+public sealed partial class TerminalTabModel : ObservableObject, NetKitty.Logic.Shell.ITabContent
 {
     /// Room between panes, and the smallest a pane may get, as on the Mac.
     public const double PaneSpacing = 8;
@@ -59,10 +59,24 @@ public sealed partial class TerminalTabModel : ObservableObject
     /// The host of the focused pane, as the scaffold's stub had it.
     public HostRecord? Host => Pool.Vault.Host(Focused.HostId);
 
-    public string Title => CustomTitle
+    public string Title => panes.Count == 0 ? CustomTitle ?? "" : CustomTitle
         ?? (layout.IsSplit ? $"{Focused.HostLabel} +{layout.Panes.Count - 1}" : Focused.Title);
 
     public bool IsLive => panes.Values.Any(p => p.IsLive);
+
+    /// Live panes: closing the tab asks first when there are any.
+    public int LiveCount => panes.Values.Count(p => p.IsLive);
+
+    /// What the tab strip shows next to the title.
+    public NetKitty.Logic.Shell.TabStatus TabStatus =>
+        panes.Count == 0 ? NetKitty.Logic.Shell.TabStatus.Ended
+        : panes.Values.Any(p => p.IsConnecting && p.Failure is null) ? NetKitty.Logic.Shell.TabStatus.Connecting
+        : Focused.Phase is SessionPhase.Failed or SessionPhase.Lost ? NetKitty.Logic.Shell.TabStatus.Failed
+        : IsLive ? NetKitty.Logic.Shell.TabStatus.Connected
+        : NetKitty.Logic.Shell.TabStatus.Ended;
+
+    /// The tab left the strip: every pane ends.
+    public void Close() => CloseAll();
     public bool IsConnecting => panes.Values.Any(p => p.IsConnecting);
     public bool HasBell => panes.Values.Any(p => p.BellBadge);
     public bool HasFailure => panes.Values.Any(p => p.Phase is SessionPhase.Failed or SessionPhase.Lost);
@@ -230,7 +244,8 @@ public sealed partial class TerminalTabModel : ObservableObject
     public string SuggestedWorkspaceName => CustomTitle ?? (layout.IsSplit ? null : Focused.HostLabel) ?? "Workspace";
 
     /// The tab as the next launch reopens it.
-    public SavedTab? Snapshot() => SavedTab.FromLayout(CustomTitle, layout, id => panes.GetValueOrDefault(id)?.HostId);
+    public SavedTab? Snapshot() => SavedTab.FromLayout(CustomTitle, layout,
+        id => panes.GetValueOrDefault(id) is { IsViewer: false } pane ? pane.HostId : null);
 
     // ---- Plumbing ----
 
@@ -250,6 +265,8 @@ public sealed partial class TerminalTabModel : ObservableObject
         OnPropertyChanged(nameof(IsConnecting));
         OnPropertyChanged(nameof(HasBell));
         OnPropertyChanged(nameof(HasFailure));
+        OnPropertyChanged(nameof(LiveCount));
+        OnPropertyChanged(nameof(TabStatus));
     }
 
     void Changed()
