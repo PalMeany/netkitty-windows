@@ -80,6 +80,7 @@ public static class ConnectionScreen
         {
             SessionTransport.Telnet => "Telnet",
             SessionTransport.Serial => "Serial",
+            SessionTransport.Local => "A shell on this PC",
             _ => "SSH",
         };
     }

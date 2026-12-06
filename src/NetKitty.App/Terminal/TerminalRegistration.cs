@@ -35,6 +35,7 @@ static class TerminalRegistration
         VaultHooks.OpenSerial = serial => App.Model.Terminal.OpenTerminal(serial.Id ?? "", serial.Label);
         VaultHooks.OpenSerialPort = settings =>
             App.Model.Terminal.OpenTerminal(App.Model.Pool.RegisterSerial(settings, settings.Path), settings.Path);
+        if (OperatingSystem.IsWindows()) VaultHooks.OpenLocalTerminal = () => App.Model.OpenLocalTerminal();
         VaultHooks.RunSnippet = (script, hosts) => App.Model.Terminal.RunScript(script, hosts);
         VaultHooks.TerminalThemes = () => TerminalTheme.Catalog.Select(t => (t.Id, t.Name)).ToList();
         VaultHooks.ForwardHostKeyVerifier = () => new DialogPrompts();

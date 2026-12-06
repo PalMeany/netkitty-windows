@@ -240,6 +240,14 @@ public sealed partial class AppModel
         Commands.Register(ShortcutAction.CloseTab, () => ActiveTerminal?.CloseFocused(), () => ActiveTerminal?.IsSplit == true);
         Commands.Register(ShortcutAction.ReopenClosedTab, ReopenClosedTerminalTab, () => closedTerminalTabs.Count > 0);
         On(ShortcutAction.DuplicateTab, DuplicateTerminalTab);
+        Commands.Register(ShortcutAction.NewLocalTerminal, OpenLocalTerminal, () => Pool.LocalShell is not null);
+    }
+
+    /// Ctrl+Alt+T: PowerShell (or cmd) on this PC, in a terminal tab.
+    public void OpenLocalTerminal()
+    {
+        if (Pool.LocalShell is null) return;
+        Terminal.OpenTerminal(LocalShellChannel.HostId, LocalShellChannel.Label);
     }
 
     void MovePaneToNewTab()

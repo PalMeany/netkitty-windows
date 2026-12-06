@@ -37,7 +37,7 @@ public class PoolCoreTests : IDisposable
         var stream = Assert.IsType<SessionRoute.Stream>(pool.Route(telnet));
         Assert.Equal(StreamKind.Telnet, stream.Target.Kind);
         Assert.Equal("192.0.2.2:2323", stream.Target.LogTarget);
-        Assert.Equal("telnet", stream.Target.History.ProtocolName);
+        Assert.Equal("telnet", stream.Target.History!.ProtocolName);
         Assert.IsType<SessionRoute.Unavailable>(pool.Route(mosh));
         var port = Assert.IsType<SessionRoute.Stream>(pool.Route(serial));
         Assert.Equal(StreamKind.Serial, port.Target.Kind);

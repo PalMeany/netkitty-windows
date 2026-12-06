@@ -170,6 +170,7 @@ public sealed partial class ConnectionPool : ObservableObject
     /// switched to another protocol uses it from the next connect on.
     public SessionRoute Route(string hostId)
     {
+        if (hostId == LocalShellChannel.HostId) return LocalRoute();
         if (quickStreams.TryGetValue(hostId, out var quick)) return QuickRoute(quick);
         if (hostId.StartsWith(DirectPrefix, StringComparison.Ordinal)) return new SessionRoute.Ssh();
         if (Vault.SerialHost(hostId) is { } serial) return SerialRoute(serial);
@@ -181,6 +182,16 @@ public sealed partial class ConnectionPool : ObservableObject
         return new SessionRoute.Unavailable(
             $"This host connects with {protocol.Other}, which this version of NetKitty does not know. Update NetKitty to connect.");
     }
+
+    /// Starts a local shell. Null on a system without a pseudo console: tests set their own.
+    public StreamOpener? LocalShell { get; set; } = OperatingSystem.IsWindows()
+        ? (cols, rows, _, d, _) => Task.FromResult(LocalShellChannel.Start(cols, rows, d))
+        : null;
+
+    /// A shell on this PC. It is not a connection, so the Logs do not list it.
+    SessionRoute LocalRoute() => LocalShell is { } open
+        ? new SessionRoute.Stream(new StreamTarget(StreamKind.Local, LocalShellChannel.Label, null, open))
+        : new SessionRoute.Unavailable("A local terminal needs Windows.");
 
     SessionRoute TelnetRoute(HostRecord host)
     {
@@ -228,13 +239,15 @@ public sealed partial class ConnectionPool : ObservableObject
     }
 }
 
-public enum StreamKind { Telnet, Serial }
+public enum StreamKind { Telnet, Serial, Local }
 
-/// Opens a terminal that is not a shell on an SSH connection: Telnet, or a serial port.
+/// Opens a terminal that is not a shell on an SSH connection: Telnet, a serial port, or a
+/// shell on this PC.
 public delegate Task<ITerminalChannel> StreamOpener(uint cols, uint rows, string term, TerminalDelegate @delegate, CancelHandle cancel);
 
-/// A Telnet or serial terminal, as a pane opens it.
-public sealed record StreamTarget(StreamKind Kind, string LogTarget, ConnectionAttemptTarget History, StreamOpener Open);
+/// A Telnet, serial or local terminal, as a pane opens it. `History` is null for what the
+/// Logs do not list.
+public sealed record StreamTarget(StreamKind Kind, string LogTarget, ConnectionAttemptTarget? History, StreamOpener Open);
 
 /// What a pane runs.
 public abstract record SessionRoute

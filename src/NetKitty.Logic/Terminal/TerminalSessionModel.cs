@@ -15,7 +15,7 @@ public abstract record SessionPhase
 }
 
 /// What carries a pane, as of its last start.
-public enum SessionTransport { Ssh, Telnet, Serial }
+public enum SessionTransport { Ssh, Telnet, Serial, Local }
 
 /// One terminal pane: a shell on a shared connection, or a Telnet or serial session, as
 /// `TerminalSessionModel` on the Mac. Use it from the UI thread.
@@ -175,7 +175,12 @@ public sealed partial class TerminalSessionModel : ObservableObject
         switch (RouteOverride?.Invoke(HostId) ?? pool.Route(HostId))
         {
             case SessionRoute.Stream stream:
-                Transport = stream.Target.Kind == StreamKind.Telnet ? SessionTransport.Telnet : SessionTransport.Serial;
+                Transport = stream.Target.Kind switch
+                {
+                    StreamKind.Telnet => SessionTransport.Telnet,
+                    StreamKind.Local => SessionTransport.Local,
+                    _ => SessionTransport.Serial,
+                };
                 await OpenStream(stream.Target, current);
                 return;
             case SessionRoute.Unavailable unavailable:
@@ -251,16 +256,26 @@ public sealed partial class TerminalSessionModel : ObservableObject
         }
     }
 
-    /// Opens a Telnet or serial terminal. It has no shared connection: the pane keeps its own
+    static string StreamName(StreamKind kind, bool opening) => (kind, opening) switch
+    {
+        (StreamKind.Telnet, true) => "a Telnet session",
+        (StreamKind.Telnet, false) => "The Telnet session",
+        (StreamKind.Local, true) => "a local shell",
+        (StreamKind.Local, false) => "The local shell",
+        (_, true) => "the serial port",
+        _ => "The serial port",
+    };
+
+    /// Opens a Telnet, serial or local terminal. It has no shared connection: the pane keeps its own
     /// log, and its own Logs entry.
     async Task OpenStream(StreamTarget target, int current)
     {
         Phase = new SessionPhase.Connecting();
         Charset = pool.Vault.Host(HostId)?.Charset;
         StreamLog = ConnectionLog.Begin(target.LogTarget, Now())
-            .Opening(target.Kind == StreamKind.Telnet ? "a Telnet session" : "the serial port", Now());
+            .Opening(StreamName(target.Kind, opening: true), Now());
         EndOwnHistory(dropped: false);
-        ownHistory = pool.History?.Begin(target.History);
+        ownHistory = target.History is { } history ? pool.History?.Begin(history) : null;
         var opened = Size;
         var pump = MakePump(current);
         var cancel = new CancelHandle();
@@ -275,7 +290,7 @@ public sealed partial class TerminalSessionModel : ObservableObject
                 return;
             }
             Opened(channel, pump);
-            StreamLog = StreamLog.Opened(target.Kind == StreamKind.Telnet ? "The Telnet session" : "The serial port", Now());
+            StreamLog = StreamLog.Opened(StreamName(target.Kind, opening: false), Now());
             if (ownHistory is not null)
             {
                 pool.History?.Connected(ownHistory);
