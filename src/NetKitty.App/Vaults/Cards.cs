@@ -1,5 +1,8 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using NetKitty.Logic.Vault;
 
@@ -7,7 +10,9 @@ namespace NetKitty.App.Vaults;
 
 /// One item as a card in Grid and as a row in List, as `VaultCard` and `VaultRow`: a badge, the
 /// name and a second line. The selected one gets an accent border; hover lightens it and shows
-/// the edit pencil. Single click selects, double click opens.
+/// the edit pencil. Single click selects, double click opens. From the keyboard it takes focus
+/// with Tab: Space selects, Enter opens. UI Automation sees a list item with SelectionItem
+/// (select) and Invoke (open).
 sealed class VaultCard : UserControl
 {
     readonly Border frame = new();
@@ -78,6 +83,34 @@ sealed class VaultCard : UserControl
             e.Handled = true;
             Opened?.Invoke();
         };
+        IsTabStop = true;
+        UseSystemFocusVisuals = true;
+        KeyDown += (_, e) =>
+        {
+            if (e.Key == Windows.System.VirtualKey.Enter) { e.Handled = true; Opened?.Invoke(); }
+            else if (e.Key == Windows.System.VirtualKey.Space) { e.Handled = true; Selected?.Invoke(); }
+        };
+    }
+
+    internal void Select() => Selected?.Invoke();
+    internal void Open() => Opened?.Invoke();
+
+    protected override AutomationPeer OnCreateAutomationPeer() => new VaultCardPeer(this);
+
+    sealed class VaultCardPeer(VaultCard card) : FrameworkElementAutomationPeer(card), IInvokeProvider, ISelectionItemProvider
+    {
+        protected override object? GetPatternCore(PatternInterface pattern) =>
+            pattern is PatternInterface.Invoke or PatternInterface.SelectionItem ? this : base.GetPatternCore(pattern);
+        protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.ListItem;
+        protected override string GetClassNameCore() => nameof(VaultCard);
+        protected override bool IsKeyboardFocusableCore() => true;
+
+        public void Invoke() => card.Open();
+        public bool IsSelected => card.IsSelected;
+        public IRawElementProviderSimple? SelectionContainer => null;
+        public void Select() => card.Select();
+        public void AddToSelection() => card.Select();
+        public void RemoveFromSelection() { }
     }
 
     public bool IsSelected
