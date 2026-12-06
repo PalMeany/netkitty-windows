@@ -124,9 +124,11 @@ public sealed partial class MainWindow : Window
     void UpdateDragRegions()
     {
         if (Root.XamlRoot is null) return;
+        // Minimized, the window has nothing to lay out, and its insets are not to be trusted.
+        if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized }) return;
         var scale = Root.XamlRoot.RasterizationScale;
-        CaptionColumn.Width = new GridLength(AppWindow.TitleBar.RightInset / scale);
-        LeftInsetColumn.Width = new GridLength(AppWindow.TitleBar.LeftInset / scale);
+        if (TitleBarInsets.Column(AppWindow.TitleBar.RightInset, scale) is { } right) CaptionColumn.Width = new GridLength(right);
+        if (TitleBarInsets.Column(AppWindow.TitleBar.LeftInset, scale) is { } left) LeftInsetColumn.Width = new GridLength(left);
         var rects = new List<RectInt32>();
         foreach (var element in new FrameworkElement[] { TabStrip, TitleTools })
         {
