@@ -225,9 +225,12 @@ cat > "$STAGE/index.html" <<HTML
 </ul>
 <p>Windows 10 2004+ или Windows 11, x64. Сборка не подписана сертификатом издателя: если SmartScreen
 покажет «Система Windows защитила ваш компьютер», нажмите «Подробнее» → «Выполнить в любом случае».</p>
+<p>Как установить, где данные, как удалить: <a href="README-windows.txt">README-windows.txt</a>.</p>
 <p>Контрольные суммы: <a href="SHA256SUMS">SHA256SUMS</a> (подпись ed25519: <a href="SHA256SUMS.sig">SHA256SUMS.sig</a>).</p>
 </body></html>
 HTML
+# CRLF, so that every Notepad shows it right.
+perl -pe 's/\r?\n/\r\n/' "$ROOT/packaging/README-windows.txt" > "$STAGE/README-windows.txt"
 cp "$STAGE/NetKitty-Setup.exe" "$STAGE/NetKitty-Portable.exe" "$OUT/"
 
 # --- 4. Upload -----------------------------------------------------------------------------
@@ -240,7 +243,7 @@ srv "set -e; cd '$INCOMING'
 chown root:root ./* && chmod 644 ./*
 sha256sum -c --quiet SHA256SUMS
 for f in $NEW_FILES; do mv -f \"\$f\" '$REMOTE_DIR/'; done
-for f in NetKitty-Setup.exe NetKitty-Portable.exe SHA256SUMS SHA256SUMS.sig index.html; do mv -f \"\$f\" '$REMOTE_DIR/'; done
+for f in NetKitty-Setup.exe NetKitty-Portable.exe SHA256SUMS SHA256SUMS.sig README-windows.txt index.html; do mv -f \"\$f\" '$REMOTE_DIR/'; done
 mv -f releases.win.json.sig '$REMOTE_DIR/' && mv -f releases.win.json '$REMOTE_DIR/'
 cd / && rmdir '$INCOMING'"
 
@@ -253,6 +256,8 @@ for f in NetKitty-Setup.exe NetKitty-Portable.exe $NEW_FILES; do
     code=$(curl -sS -o /dev/null -w '%{http_code}' -I "$BASE_URL/$f")
     [ "$code" = "200" ] || fail "$BASE_URL/$f answers $code"
 done
+# The copies that went up are no longer needed here; the installers stay in $OUT.
+rm -rf "$STAGE" "$WORK/pc" "$WORK/prev" "$WORK/src.bundle"
 say "published NetKitty $VERSION ($COMMIT)"
 say "  $BASE_URL/NetKitty-Setup.exe"
 say "  $BASE_URL/NetKitty-Portable.exe"
