@@ -1,0 +1,19 @@
+<UserControl
+    x:Class="NetKitty.App.Shell.FirstVaultView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    AutomationProperties.AutomationId="firstVault">
+    <!-- Signed in on a new PC, before the first sync has brought the vault or made one. Live
+         sync keeps trying, and this goes away by itself when one works. -->
+    <Grid Background="{ThemeResource NkBgAppBrush}">
+        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="14" Padding="40" MaxWidth="480">
+            <FontIcon Glyph="&#xEBD3;" FontSize="36" Foreground="{ThemeResource NkTextSecondaryBrush}" HorizontalAlignment="Center" />
+            <TextBlock Text="Setting up your vault" Style="{StaticResource NkTitleTextStyle}" HorizontalAlignment="Center" />
+            <TextBlock x:Name="Message" Style="{StaticResource NkBodyTextStyle}" Foreground="{ThemeResource NkTextSecondaryBrush}"
+                       TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" />
+            <ProgressRing x:Name="Syncing" IsActive="False" Width="16" Height="16" HorizontalAlignment="Center" />
+            <Button x:Name="ActionButton" Style="{StaticResource NkSecondaryButtonStyle}" HorizontalAlignment="Center"
+                    Click="OnActionClick" AutomationProperties.AutomationId="firstVaultAction" />
+        </StackPanel>
+    </Grid>
+</UserControl>

@@ -3,15 +3,90 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     Title="NetKitty">
-    <!-- Owner: shell. STUB from the scaffold: a title bar row for the tabs, and content. -->
-    <Grid Background="{ThemeResource NkBgAppBrush}">
+    <!-- Owner: shell. The tabs live in the title bar, as on the Mac: pinned Vaults and SFTP,
+         then a tab per session, then +. The lock sits at the right, before the caption
+         buttons. Every tab's view stays alive in Body; switching only changes visibility.
+         The phase cover (welcome, lock) lies over Body, so sessions keep running under it. -->
+    <Grid x:Name="Root" Background="{ThemeResource NkBgAppBrush}" AutomationProperties.AutomationId="mainWindow">
         <Grid.RowDefinitions>
-            <RowDefinition Height="44" />
+            <RowDefinition Height="48" /><!-- NkSizeTitlebarWindows: a GridLength can't take the x:Double -->
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
-        <Grid x:Name="TitleBarArea" Background="{ThemeResource NkBgTitlebarBrush}">
-            <TextBlock Text="NetKitty" VerticalAlignment="Center" Margin="16,0" />
+
+        <Grid x:Name="TitleBarArea" Background="{ThemeResource NkBgTitlebarBrush}" AutomationProperties.AutomationId="titleBar">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition x:Name="LeftInsetColumn" Width="0" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition x:Name="CaptionColumn" Width="138" />
+            </Grid.ColumnDefinitions>
+
+            <StackPanel x:Name="TabStrip" Grid.Column="1" Orientation="Horizontal" Spacing="6"
+                        Margin="8,0,0,0" VerticalAlignment="Center" HorizontalAlignment="Left"
+                        AutomationProperties.Name="Tabs" AutomationProperties.AutomationId="tabStrip">
+                <Button x:Name="VaultsTabButton" Style="{StaticResource NkTabButtonStyle}"
+                        AutomationProperties.Name="Vaults" AutomationProperties.AutomationId="tabVaults"
+                        Click="OnVaultsTabClick">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon Glyph="&#xE8F1;" FontSize="12" />
+                        <TextBlock Text="Vaults" FontSize="{StaticResource NkFontTable}" FontWeight="Medium" VerticalAlignment="Center" />
+                        <FontIcon x:Name="SyncGlyph" Glyph="&#xE753;" FontSize="11" Visibility="Collapsed"
+                                  Foreground="{ThemeResource NkTextSecondaryBrush}" />
+                    </StackPanel>
+                </Button>
+                <!-- The vault switcher (Teams) shows here once there are team vaults. -->
+                <ContentPresenter x:Name="VaultSwitcherHost" VerticalAlignment="Center" />
+                <Button x:Name="SftpTabButton" Style="{StaticResource NkTabButtonStyle}"
+                        AutomationProperties.Name="SFTP" AutomationProperties.AutomationId="tabSFTP"
+                        Click="OnSftpTabClick">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon Glyph="&#xE8B7;" FontSize="12" />
+                        <TextBlock Text="SFTP" FontSize="{StaticResource NkFontTable}" FontWeight="Medium" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Border x:Name="TabSeparator" Width="1" Height="18" Margin="2,0" VerticalAlignment="Center"
+                        Background="{ThemeResource NkTextTertiaryBrush}" Opacity="0.6" Visibility="Collapsed" />
+                <ScrollViewer x:Name="SessionScroller" HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Hidden"
+                              VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled" VerticalAlignment="Center"
+                              AutomationProperties.AutomationId="sessionTabs">
+                    <StackPanel x:Name="SessionStrip" Orientation="Horizontal" Spacing="6" />
+                </ScrollViewer>
+                <Button x:Name="NewTabButton" Style="{StaticResource NkIconButtonStyle}"
+                        AutomationProperties.Name="New Tab" AutomationProperties.AutomationId="newTab"
+                        Click="OnNewTabClick">
+                    <FontIcon Glyph="&#xE710;" FontSize="12" />
+                </Button>
+            </StackPanel>
+
+            <StackPanel x:Name="TitleTools" Grid.Column="2" Orientation="Horizontal" Spacing="4"
+                        Margin="0,0,8,0" VerticalAlignment="Center">
+                <!-- Other areas put title-bar buttons here (the terminal's side panel toggle). -->
+                <StackPanel x:Name="TitleToolsExtra" Orientation="Horizontal" Spacing="4" />
+                <Button x:Name="SettingsButton" Style="{StaticResource NkIconButtonStyle}"
+                        AutomationProperties.Name="Settings" AutomationProperties.AutomationId="openSettings"
+                        Click="OnSettingsClick">
+                    <FontIcon Glyph="&#xE713;" FontSize="14" />
+                </Button>
+                <Button x:Name="LockButton" Style="{StaticResource NkIconButtonStyle}"
+                        AutomationProperties.Name="Lock NetKitty" AutomationProperties.AutomationId="lockApp"
+                        Click="OnLockClick">
+                    <FontIcon Glyph="&#xE72E;" FontSize="14" />
+                </Button>
+            </StackPanel>
         </Grid>
-        <ContentControl x:Name="Body" Grid.Row="1" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+
+        <Grid x:Name="Body" Grid.Row="1" AutomationProperties.AutomationId="tabContent" />
+
+        <!-- Welcome, Locked, Unavailable and the first sync: over the tabs' views. -->
+        <ContentControl x:Name="Cover" Grid.Row="1" Visibility="Collapsed"
+                        HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
+                        Background="{ThemeResource NkBgAppBrush}" IsTabStop="False"
+                        AutomationProperties.AutomationId="phaseCover" />
+
+        <!-- The command palette and Jump To, over everything below the title bar. -->
+        <Grid x:Name="OverlayHost" Grid.Row="1" Visibility="Collapsed" />
+
+        <!-- Sheets (sign-in, account, teams): over everything, the cover included. -->
+        <Grid x:Name="SheetHost" Grid.Row="0" Grid.RowSpan="2" Visibility="Collapsed" />
     </Grid>
 </Window>
