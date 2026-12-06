@@ -267,6 +267,14 @@ public class SessionModelTests
         var screen = new FakeScreen();
         pane.Screen.Attach(screen);
         Assert.Equal("banner", screen.Text);
+
+        // A view made again draws the same.
+        var again = new FakeScreen();
+        pane.Screen.Attach(again);
+        Assert.Equal("banner", again.Text);
+        connector.Links[0].Channels[0].Output.OnOutput(Encoding.UTF8.GetBytes("!"));
+        await UiLoop.Until(() => again.Text == "banner!");
+        Assert.Equal("banner", screen.Text);
     });
 
     [Fact]

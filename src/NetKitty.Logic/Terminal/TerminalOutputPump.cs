@@ -192,32 +192,32 @@ public sealed class TerminalOutputPump : TerminalDelegate
     }
 }
 
-/// The screen a pane writes to before, between and after its view: it keeps output while no
-/// view is attached (a tab not shown yet), up to a limit, and hands it over when one is.
+/// The screen a pane writes to. It keeps the latest output, up to a limit, and replays it to
+/// each view that attaches: a tab shown for the first time, or a pane whose view was made
+/// again (moved to another tab, or its WebView2 recreated), draws what was there.
 public sealed class TerminalScreenSlot : ITerminalScreen
 {
-    /// What a pane keeps while no view is attached. Older output goes first.
-    public const int DetachedLimit = 2 << 20;
+    /// How much recent output is kept for a new view. Older output goes first.
+    public const int ReplayLimit = 2 << 20;
 
-    readonly List<object> held = [];
-    int heldBytes;
+    readonly LinkedList<object> recent = new();
+    int recentBytes;
     ITerminalScreen? attached;
 
     public event EventHandler? OutputDrained;
 
     public ITerminalScreen? Attached => attached;
 
+    /// Shows the new view what the pane shows, then sends it everything new.
     public void Attach(ITerminalScreen screen)
     {
         if (attached is not null) attached.OutputDrained -= Forward;
         attached = screen;
         screen.OutputDrained += Forward;
-        foreach (var item in held)
+        foreach (var item in recent)
         {
             if (item is byte[] bytes) screen.Show(bytes); else screen.ShowText((string)item);
         }
-        held.Clear();
-        heldBytes = 0;
         OutputDrained?.Invoke(this, EventArgs.Empty);
     }
 
@@ -226,32 +226,42 @@ public sealed class TerminalScreenSlot : ITerminalScreen
         if (!ReferenceEquals(attached, screen)) return;
         screen.OutputDrained -= Forward;
         attached = null;
+        OutputDrained?.Invoke(this, EventArgs.Empty);
     }
 
     void Forward(object? sender, EventArgs e) => OutputDrained?.Invoke(this, e);
 
+    /// Without a view, output is only kept: the pump goes on so the core is not held up.
     public bool CanAcceptOutput => attached?.CanAcceptOutput ?? true;
 
     public void Show(byte[] bytes)
     {
-        if (attached is not null) { attached.Show(bytes); return; }
-        Hold(bytes, bytes.Length);
+        Keep(bytes, bytes.Length);
+        attached?.Show(bytes);
     }
 
     public void ShowText(string text)
     {
-        if (attached is not null) { attached.ShowText(text); return; }
-        Hold(text, text.Length);
+        Keep(text, text.Length);
+        attached?.ShowText(text);
     }
 
-    void Hold(object item, int size)
+    /// Forgets what was shown, as Clear Screen does.
+    public void Forget()
     {
-        held.Add(item);
-        heldBytes += size;
-        while (heldBytes > DetachedLimit && held.Count > 1)
+        recent.Clear();
+        recentBytes = 0;
+    }
+
+    void Keep(object item, int size)
+    {
+        recent.AddLast(item);
+        recentBytes += size;
+        while (recentBytes > ReplayLimit && recent.Count > 1)
         {
-            heldBytes -= held[0] is byte[] b ? b.Length : ((string)held[0]).Length;
-            held.RemoveAt(0);
+            var first = recent.First!.Value;
+            recentBytes -= first is byte[] b ? b.Length : ((string)first).Length;
+            recent.RemoveFirst();
         }
     }
 }
