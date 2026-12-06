@@ -34,6 +34,7 @@ function Select-NkOption([string]$Id, [string]$Option) {
     $e = Find-NkElement -Id $Id
     $p = $null
     if ($e.TryGetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$p)) { Use-NkUia { $p.Expand() }; Start-Sleep -Milliseconds 400 }
+    elseif ($e.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$p)) { Use-NkUia { $p.Invoke() }; Start-Sleep -Milliseconds 400 }
     Invoke-NkName $Option
     Start-Sleep -Milliseconds 300
 }

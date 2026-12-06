@@ -334,11 +334,31 @@ function Find-NkElement {
     $deadline = (Get-Date).AddSeconds($TimeoutSec)
     do {
         $found = (Get-NkWindow).FindFirst($TS::Descendants, $cond)
+        if (-not $found) { $found = Find-NkInControlView $Id }
         if ($found) { return $found }
         Start-Sleep -Milliseconds 200
     } while ((Get-Date) -lt $deadline)
     if ($Optional) { return $null }
     throw "no element with AutomationId '$Id'"
+}
+
+<# FindFirst missed elements next to a WebView2 being created (the host-key prompt) that the
+   control view walk sees: walk it as a fallback. #>
+function Find-NkInControlView([string]$Id, [int]$Depth = 40) {
+    $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
+    $stack = New-Object System.Collections.Stack
+    $stack.Push(@((Get-NkWindow), 0))
+    while ($stack.Count -gt 0) {
+        $item = $stack.Pop(); $el = $item[0]; $level = $item[1]
+        try { if ($el.Current.AutomationId -eq $Id) { return $el } } catch { continue }
+        if ($level -ge $Depth) { continue }
+        try { $child = $walker.GetFirstChild($el) } catch { $child = $null }
+        while ($child) {
+            $stack.Push(@($child, ($level + 1)))
+            try { $child = $walker.GetNextSibling($child) } catch { $child = $null }
+        }
+    }
+    return $null
 }
 
 function Find-NkElementByName {
