@@ -220,6 +220,7 @@ public sealed partial class TerminalSidePanel : ObservableObject
         OnPropertyChanged(nameof(ServerState));
         OnPropertyChanged(nameof(CanSend));
         OnPropertyChanged(nameof(CanLoadServerHistory));
+        hub.AskAI.TerminalChanged();
         if (Page == TerminalPanelPage.Search) RefreshSearch();
     }
 }

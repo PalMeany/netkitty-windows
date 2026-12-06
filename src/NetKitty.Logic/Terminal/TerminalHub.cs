@@ -23,6 +23,8 @@ public sealed partial class TerminalHub : ObservableObject
     public WorkspaceStore Workspaces { get; }
     public MultiplayerCenter Multiplayer { get; }
     public TerminalSidePanel Panel { get; }
+    /// The side panel's Ask AI page.
+    public AskAIModel AskAI { get; }
 
     readonly Func<NetKittyCore?> core;
     readonly SynchronizationContext? ui = SynchronizationContext.Current;
@@ -32,9 +34,19 @@ public sealed partial class TerminalHub : ObservableObject
     /// Shows a new tab in the tab strip. The app sets it.
     public Action<TerminalTabModel>? ShowTab { get; set; }
 
+    /// A terminal tab by its own ID or its tab strip item's, for drops. The app sets it.
+    public Func<Guid, TerminalTabModel?> FindTab { get; set; } = _ => null;
+    /// Takes a tab out of the strip without ending its panes (they moved). The app sets it.
+    public Action<TerminalTabModel>? RemoveTab { get; set; }
+
     /// A shortcut the terminal took for the app (`shortcut` from the page), for the shell's
     /// own commands: new tab, close tab, palette, jump, settings, tabs 1–9.
     public event Action<string>? AppShortcut;
+
+    /// Edit host on the connecting screen: the shell opens the host's inspector.
+    public event Action<string>? EditHostRequested;
+
+    public void RequestEditHost(string hostId) => EditHostRequested?.Invoke(hostId);
 
     /// The theme changed for some host or for all: views redraw.
     public event Action? ThemesChanged;
@@ -54,6 +66,7 @@ public sealed partial class TerminalHub : ObservableObject
         Workspaces = new WorkspaceStore(environment.DataDirectory, environment.Preferences);
         Multiplayer = new MultiplayerCenter(Post);
         Panel = new TerminalSidePanel(this);
+        AskAI = new AskAIModel(AI, new ActivePaneForAI(this));
         pool.PaneStarting += StartLogIfAsked;
     }
 

@@ -39,3 +39,19 @@ public class ConnectionScreenTests
         Assert.Equal("?", S.Initial(""));
     }
 }
+
+public class TerminalChromeTests
+{
+    [Fact]
+    public void ChromeComesFromTheThemeAndStaysReadable()
+    {
+        var dark = TerminalChrome.Derive(TerminalTheme.Named("netkitty-dark")!);
+        Assert.True(dark.IsDark);
+        Assert.Equal(0x151728u, dark.Terminal);
+        Assert.True(TerminalChrome.Contrast(dark.Text, dark.Background) >= 4.5);
+        Assert.Equal(0xFFFFFFu, TerminalChrome.Mix(0x000000, 0xFFFFFF, 1));
+        Assert.Equal(0x808080u, TerminalChrome.Mix(0x000000, 0xFFFFFF, 0.5016));
+        foreach (var theme in TerminalTheme.Catalog)
+            Assert.True(TerminalChrome.Contrast(TerminalChrome.Derive(theme).Text, TerminalChrome.Derive(theme).Background) >= 4.5, theme.Id);
+    }
+}

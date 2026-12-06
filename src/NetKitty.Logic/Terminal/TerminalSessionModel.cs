@@ -407,10 +407,14 @@ public sealed partial class TerminalSessionModel : ObservableObject
         if (closing is not null) _ = CloseQuietly(closing);
     }
 
+    /// The pane is gone for good: its view can go too.
+    public event Action? Closed;
+
     public void Close()
     {
         Disconnect();
         StopRecording();
+        Closed?.Invoke();
         pool.Release(HostId, Id);
         pool.Panes.Remove(this);
         Connection = null;

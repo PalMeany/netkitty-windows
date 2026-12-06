@@ -22,6 +22,12 @@ public sealed partial class AppModel
         {
             ActiveTabProvider = () => Tabs.Selected?.Content as TerminalTabModel,
             ShowTab = ShowTerminalTab,
+            FindTab = id => Tabs.Items.Select(i => i.Content as TerminalTabModel)
+                .FirstOrDefault(t => t is not null && (t.Id == id || Tabs.Items.Any(i => i.Id == id && ReferenceEquals(i.Content, t)))),
+            RemoveTab = tab =>
+            {
+                foreach (var item in Tabs.Items.Where(i => ReferenceEquals(i.Content, tab)).ToList()) Tabs.Items.Remove(item);
+            },
         };
         hub.Multiplayer.Backend = Core is { } core ? new CoreMultiplayerBackend(core) : null;
         Tabs.Items.CollectionChanged += TerminalTabsChanged;
