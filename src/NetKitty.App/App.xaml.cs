@@ -3,6 +3,8 @@ using NetKitty.App.Settings;
 using NetKitty.App.Shell;
 using NetKitty.Core.Platform;
 using NetKitty.Logic.App;
+using NetKitty.Logic.Settings;
+using NetKitty.Logic.Updates;
 
 namespace NetKitty.App;
 
@@ -11,6 +13,10 @@ public partial class App : Application
     public static AppModel Model { get; private set; } = null!;
     public static MainWindow? MainWindow { get; private set; }
     static SettingsWindow? settingsWindow;
+    /// Ends the update checks when the app closes.
+    readonly CancellationTokenSource updateChecks = new();
+    /// "Restart to Update" closed the window: install the update once it is closed.
+    bool restartForUpdate;
 
     public App()
     {
@@ -58,16 +64,28 @@ public partial class App : Application
             SecretStore = WindowsSecretStores.ForThisUser(dataDirectory),
             Preferences = new FilePreferences(Path.Combine(dataDirectory, "preferences.json")),
         };
+        AppModel.UpdaterFactory = () => Updaters.ForThisProcess(SettingsPages.Version);
         Model = new AppModel(environment);
         ThemeManager.Attach(Model.Appearance);
         Model.Start();
         MainWindow = new MainWindow(Model);
         MainWindow.Closed += (_, _) =>
         {
+            updateChecks.Cancel();
             settingsWindow?.Close();
             Model.Dispose();
+            // The updater waits for this process to exit, installs, and starts NetKitty again.
+            if (restartForUpdate) Model.Updates.ApplyAndQuit();
         };
         LiveMode.Show(MainWindow);
+        // Through the window's own close, so open sessions are asked about first. If the user
+        // keeps working, the update still installs the next time NetKitty starts.
+        Model.Updates.RestartRequested += () =>
+        {
+            restartForUpdate = true;
+            MainWindow.Close();
+        };
+        _ = Model.Updates.RunAutomaticChecks(updateChecks.Token);
     }
 
     /// Settings is a window of its own, as on the Mac. One at a time.

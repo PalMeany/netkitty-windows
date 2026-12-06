@@ -84,7 +84,7 @@ public sealed partial class SettingsWindow : Window
             SettingsPage.Teams => new NetKitty.App.Teams.TeamsSettingsPage(model),
             SettingsPage.Security => new SecuritySettingsPage(model),
             SettingsPage.Shortcuts => new ShortcutsSettingsPage(),
-            SettingsPage.About => new AboutSettingsPage(),
+            SettingsPage.About => new AboutSettingsPage(model),
             _ => SettingsCards.Placeholder(page),
         };
         PageScroller.ChangeView(null, 0, null, true);
