@@ -203,7 +203,7 @@ sealed class TeamDetail : UserControl
     string? issuedLink;
     string? error;
 
-    string Name => TeamsModel.DisplayName(Team);
+    string TeamName => TeamsModel.DisplayName(Team);
     bool CanManage => Team.Role.CanManageMembers() && !Team.Pending;
 
     public TeamDetail(TeamsModel teams, TeamRecord team, Action onGone)
@@ -258,14 +258,14 @@ sealed class TeamDetail : UserControl
         var errorLine = Form.Error();
         Form.SetError(errorLine, error);
         rows.Add(errorLine);
-        body.Children.Add(SettingsCards.Card(Name, null, rows.ToArray()));
+        body.Children.Add(SettingsCards.Card(TeamName, null, rows.ToArray()));
         if (CanManage) body.Children.Add(InviteCard());
         body.Children.Add(Team.Role == TeamRoleKind.Owner
             ? SettingsCards.Card("Delete the team", null, SettingsCards.Row("Delete the team and its vault", "For every member. It can’t be undone.",
-                Form.Button("Delete Team…", () => _ = Confirm($"Delete {Name}?", "This deletes the team and its vault for every member. It can’t be undone.", "Delete",
+                Form.Button("Delete Team…", () => _ = Confirm($"Delete {TeamName}?", "This deletes the team and its vault for every member. It can’t be undone.", "Delete",
                     async () => { await teams.Delete(Team.Id); onGone(); }), "deleteTeam", "NkDangerButtonStyle")))
             : SettingsCards.Card("Leave the team", null, SettingsCards.Row("Leave this team", "Its vault is removed from this PC.",
-                Form.Button("Leave Team…", () => _ = Confirm($"Leave {Name}?", "The team’s vault is removed from this PC. To come back you need a new invite.", "Leave",
+                Form.Button("Leave Team…", () => _ = Confirm($"Leave {TeamName}?", "The team’s vault is removed from this PC. To come back you need a new invite.", "Leave",
                     async () => { await teams.Leave(Team.Id); onGone(); }), "leaveTeam", "NkDangerButtonStyle"))));
     }
 
