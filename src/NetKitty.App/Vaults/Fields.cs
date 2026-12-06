@@ -3,6 +3,8 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 
+using NetKitty.Logic.Vault;
+
 namespace NetKitty.App.Vaults;
 
 /// The inspector's fields, as Termius draws them: no label beside them, an icon and a
@@ -80,7 +82,8 @@ static class Fields
         box.Resources["TextControlBackgroundFocused"] = Nk.Transparent;
         box.Resources["TextControlBackgroundPointerOver"] = Nk.Transparent;
         box.Resources["TextControlBorderBrushFocused"] = Nk.B("NkAccentPrimaryBrush");
-        box.TextChanged += (_, _) => changed(box.Text);
+        // The TextBox keeps line breaks as a bare \r: hand on \n, as the core and OpenSSH read them.
+        box.TextChanged += (_, _) => changed(LineEnds.Unix(box.Text));
         return box;
     }
 
