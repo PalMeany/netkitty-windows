@@ -15,7 +15,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HOST="${PC_HOST:-$(/tmp/nkwin/pc.sh || true)}"
 [ -n "$HOST" ] || { echo "the PC does not answer ssh" >&2; exit 2; }
 KEY="${PC_KEY:-$HOME/.ssh/netkitty_pc}"
-SSH=(ssh -i "$KEY" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=10 "${PC_USER:-user}@$HOST")
+SSH=(ssh -i "$KEY" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=30 "${PC_USER:-user}@$HOST")
 SCP=(scp -q -i "$KEY" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=10)
 SHOTS="${NK_SHOTS:-$HOME/netkitty-shots}"
 
