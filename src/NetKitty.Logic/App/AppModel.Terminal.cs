@@ -59,7 +59,7 @@ public sealed partial class AppModel
     {
         var environment = new TerminalEnvironment(Environment.DataDirectory, new AppPreferences(Preferences));
         TerminalEnvironment.Shared = environment;
-        var hub = new TerminalHub(Pool, environment, Environment.SecretStore, () => Core)
+        var hub = new TerminalHub(Pool, environment, Environment.SecretStore, () => Core, history: History)
         {
             ActiveTabProvider = () => Tabs.Selected?.Content as TerminalTabModel,
             ShowTab = ShowTerminalTab,
@@ -80,6 +80,74 @@ public sealed partial class AppModel
             ScheduleRecordTabs();
         };
         return hub;
+    }
+
+    /// The vault area's hooks into the terminal. The app calls this once at startup (the
+    /// hooks are static, so tests of other areas see them unset).
+    public void SetTerminalVaultHooks()
+    {
+        NetKitty.Logic.Vault.VaultHooks.QuickConnect = QuickConnect;
+        NetKitty.Logic.Vault.VaultHooks.OpenSerial = serial => Terminal.OpenTerminal(serial.Id ?? "", serial.Label);
+        NetKitty.Logic.Vault.VaultHooks.OpenSerialPort = settings =>
+            Terminal.OpenTerminal(Pool.RegisterSerial(settings, settings.Path), settings.Path);
+        NetKitty.Logic.Vault.VaultHooks.RunSnippet = (script, hosts) => Terminal.RunScript(script, hosts);
+        NetKitty.Logic.Vault.VaultHooks.TerminalThemes = () =>
+            TerminalTheme.Catalog.Select(t => (t.Id, t.Name)).ToList();
+    }
+
+    /// Connects to what the omnibox parsed, without saving a host. Returns why it can't.
+    public string? QuickConnect(NetKitty.Logic.Vault.QuickConnectTarget target)
+    {
+        if (QuickConnectDetails(target, Pool.Vault.Hosts(), out var problem) is not { } open) return problem;
+        var id = open.Telnet is { } telnet
+            ? Pool.RegisterTelnet(telnet, target.Label, target.Command)
+            : Pool.RegisterDirect(open.Ssh!, target.Label, target.Command);
+        Terminal.OpenTerminal(id, target.Label);
+        return null;
+    }
+
+    /// What a quick connect dials: SSH details or Telnet ones. Jump hosts must be saved hosts,
+    /// as the core goes through saved hosts only; Mosh does not run on Windows.
+    public static (DirectConnection? Ssh, TelnetConnection? Telnet)? QuickConnectDetails(
+        NetKitty.Logic.Vault.QuickConnectTarget target, IReadOnlyList<HostRecord> saved, out string? problem)
+    {
+        problem = null;
+        if (target.Kind == NetKitty.Logic.Vault.QuickConnectTarget.TargetKind.Mosh)
+        {
+            problem = MoshOnWindows.Unavailable;
+            return null;
+        }
+        if (target.Kind == NetKitty.Logic.Vault.QuickConnectTarget.TargetKind.Telnet)
+            return (null, new TelnetConnection(target.Host, target.Port));
+        var jumps = new List<string>();
+        foreach (var jump in target.Jumps)
+        {
+            var host = saved.FirstOrDefault(h => h.Id is not null
+                && string.Equals(h.Address, jump.Host, StringComparison.OrdinalIgnoreCase) && h.Port == jump.Port);
+            if (host is null)
+            {
+                problem = $"Save {jump.Label} as a host first: jump hosts go through saved hosts.";
+                return null;
+            }
+            jumps.Add(host.Id!);
+        }
+        string? key = null;
+        if (target.KeyPath is { Length: > 0 } path)
+        {
+            try { key = File.ReadAllText(System.Environment.ExpandEnvironmentVariables(path.Replace("~", System.Environment.GetFolderPath(System.Environment.SpecialFolder.UserProfile)))); }
+            catch (Exception)
+            {
+                problem = $"Can’t read the key file {path}.";
+                return null;
+            }
+        }
+        if (string.IsNullOrEmpty(target.Username))
+        {
+            problem = "Say who to sign in as: user@host.";
+            return null;
+        }
+        return (new DirectConnection(target.Host, target.Port, target.Username, null, key, null, null,
+            JumpHostIds: jumps.ToArray(), AgentForwarding: target.AgentForwarding), null);
     }
 
     /// Asks the window for Settings at a page, as Ask AI's Open Settings does.

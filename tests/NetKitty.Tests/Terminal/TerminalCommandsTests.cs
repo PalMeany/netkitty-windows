@@ -1,3 +1,4 @@
+using NetKitty.Core.Ffi;
 using NetKitty.Logic.App;
 using NetKitty.Logic.Shell;
 using NetKitty.Logic.Sftp;
@@ -83,5 +84,36 @@ public class TerminalCommandsTests : IDisposable
             Assert.Equal(20, app.Preferences.GetDouble(TerminalSettings.Keys.FontSize));
             return Task.CompletedTask;
         });
+    }
+}
+
+public class QuickConnectTests
+{
+    static readonly HostRecord[] Saved = [TestData.Host("bastion", "192.0.2.1") with { Id = "j1" }];
+
+    [Fact]
+    public void SshGoesThroughSavedJumpHosts()
+    {
+        var target = NetKitty.Logic.Vault.QuickConnectTarget.Parse("ssh -J ops@192.0.2.1 root@10.0.0.5 -p 2222")
+            ?? new NetKitty.Logic.Vault.QuickConnectTarget { Username = "root", Host = "10.0.0.5", Port = 2222, Jumps = [new("ops", "192.0.2.1")] };
+        var details = AppModel.QuickConnectDetails(target, Saved, out var problem);
+        Assert.Null(problem);
+        Assert.Equal("10.0.0.5", details!.Value.Ssh!.Host);
+        Assert.Equal(["j1"], details.Value.Ssh.JumpHostIds);
+    }
+
+    [Fact]
+    public void WhatCantConnectSaysWhy()
+    {
+        var unsaved = new NetKitty.Logic.Vault.QuickConnectTarget { Username = "root", Host = "10.0.0.5", Jumps = [new("ops", "198.51.100.9")] };
+        Assert.Null(AppModel.QuickConnectDetails(unsaved, Saved, out var problem));
+        Assert.Contains("jump hosts go through saved hosts", problem);
+
+        var mosh = new NetKitty.Logic.Vault.QuickConnectTarget { Username = "root", Host = "10.0.0.5", Kind = NetKitty.Logic.Vault.QuickConnectTarget.TargetKind.Mosh };
+        Assert.Null(AppModel.QuickConnectDetails(mosh, Saved, out problem));
+        Assert.Equal(MoshOnWindows.Unavailable, problem);
+
+        var telnet = new NetKitty.Logic.Vault.QuickConnectTarget { Host = "router", Port = 23, Kind = NetKitty.Logic.Vault.QuickConnectTarget.TargetKind.Telnet };
+        Assert.Equal("router", AppModel.QuickConnectDetails(telnet, Saved, out _)!.Value.Telnet!.Host);
     }
 }

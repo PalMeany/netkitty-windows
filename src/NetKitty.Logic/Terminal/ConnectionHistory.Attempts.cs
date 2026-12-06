@@ -1,6 +1,8 @@
+using NetKitty.Logic.Vault;
+
 namespace NetKitty.Logic.Terminal;
 
-/// The Logs section's history as the pool reports to it.
+/// The Logs section's history (`AppModel.History`, the vault area's) as the pool reports to it.
 public sealed class ConnectionHistoryAttempts(ConnectionHistory history) : IConnectionAttempts
 {
     public ConnectionHistory History => history;

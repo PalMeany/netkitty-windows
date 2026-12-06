@@ -1,6 +1,7 @@
 using System.Text;
 using NetKitty.Core.Ffi;
 using NetKitty.Logic.Terminal;
+using NetKitty.Logic.Vault;
 using NetKitty.Logic.Workspace;
 using Xunit;
 

@@ -16,7 +16,9 @@ public sealed partial class TerminalHub : ObservableObject
     public AutocompleteSettings Autocomplete { get; }
     public SessionLogSettings SessionLogs { get; }
     public AIAssistant AI { get; }
-    public ConnectionHistory History { get; }
+    /// The Logs section's record of connections: the app's (`AppModel.History`), or one in
+    /// memory.
+    public NetKitty.Logic.Vault.ConnectionHistory History { get; }
     /// What the side panel and snippets sent to terminals, newest first. This run only.
     public CommandHistory Sent { get; } = new();
     public HostHistoryCache HostHistory { get; } = new();
@@ -52,7 +54,7 @@ public sealed partial class TerminalHub : ObservableObject
     public event Action? ThemesChanged;
 
     public TerminalHub(ConnectionPool pool, TerminalEnvironment environment, SecretStore secrets, Func<NetKittyCore?> core,
-        HttpClient? http = null)
+        HttpClient? http = null, NetKitty.Logic.Vault.ConnectionHistory? history = null)
     {
         Pool = pool;
         Environment = environment;
@@ -61,7 +63,7 @@ public sealed partial class TerminalHub : ObservableObject
         Autocomplete = new AutocompleteSettings(environment.Preferences);
         SessionLogs = new SessionLogSettings(environment.Preferences, environment.DataDirectory);
         AI = new AIAssistant(environment.Preferences, secrets, http);
-        History = new ConnectionHistory(ConnectionHistory.DefaultPath(environment.DataDirectory));
+        History = history ?? new NetKitty.Logic.Vault.ConnectionHistory(null);
         pool.History = new ConnectionHistoryAttempts(History);
         Workspaces = new WorkspaceStore(environment.DataDirectory, environment.Preferences);
         Multiplayer = new MultiplayerCenter(Post);
@@ -116,6 +118,15 @@ public sealed partial class TerminalHub : ObservableObject
             var first = hosts.First(h => h.Id == targets[0]).Label;
             Sent.Record(snippet.Script, targets.Count > 1 ? $"{first} +{targets.Count - 1}" : first);
         }
+    }
+
+    /// Runs a script on hosts, each in a tab of its own, once the shell is up: the Snippets
+    /// screen's Run.
+    public void RunScript(string script, IReadOnlyList<HostRecord> hosts)
+    {
+        var bytes = SnippetText.Bytes(script, run: true);
+        foreach (var host in hosts) OpenTerminal(host.Id ?? "", host.Label, bytes);
+        if (hosts.Count > 0) Sent.Record(script, hosts.Count > 1 ? $"{hosts[0].Label} +{hosts.Count - 1}" : hosts[0].Label);
     }
 
     /// Pastes or runs text in the active terminal, and remembers it.
