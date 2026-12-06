@@ -159,7 +159,7 @@ public class TransferTests : IDisposable
         FileEntry[] hostile =
         [
             Remote.File("../../etc/passwd", "/a/dir/ok"),
-            Remote.File("‮txt.exe", "/a/x"),
+            Remote.File("\u202Etxt.exe", "/a/x"),
             FileEntry.FromRemote(Remote.Unsafe("a/b")),
             FileEntry.FromRemote(Remote.Entry("fifo", "/a/fifo", RemoteEntryKind.Other)),
         ];

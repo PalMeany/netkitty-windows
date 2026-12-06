@@ -59,7 +59,7 @@ public class RemoteSourceTests : IDisposable
             Remote.File("../../../.ssh/authorized_keys"),
             Remote.File("sub/dir/x"),
             Remote.File(@"..\..\evil.exe"),
-            Remote.File("‮txt.exe"),
+            Remote.File("\u202Etxt.exe"),
             Remote.File("C:evil.exe"),
             Remote.File("report.txt:stream"),
             Remote.File("CON"),

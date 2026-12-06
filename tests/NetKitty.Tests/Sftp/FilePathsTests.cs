@@ -117,7 +117,7 @@ public class FilePathsTests
         Assert.Equal("⟦U+202E⟧txt.exe", UntrustedText.Visible("\u202Etxt.exe"));
         Assert.Equal("a/b⟦U+001B⟧[2J", UntrustedText.Visible("a/b\u001B[2J"));
         Assert.Equal("خانه\u200Cها", UntrustedText.Visible("خانه\u200Cها"));
-        Assert.Equal("👩‍💻", UntrustedText.Visible("👩‍💻"));
+        Assert.Equal("👩\u200D💻", UntrustedText.Visible("👩\u200D💻"));
         Assert.Equal("a b", UntrustedText.SingleLine("a\nb\u202E", 10));
         Assert.Equal("ab", UntrustedText.Visible("abc", limit: 2));
         Assert.Equal("rwxr-x---", RemotePath.ModeString(Convert.ToUInt32("750", 8)));
