@@ -6,7 +6,7 @@ namespace NetKitty.Logic.Terminal;
 
 public enum TerminalPanelPage { Search, Snippets, History, Ai, Appearance }
 
-/// The side panel of terminal tabs (Ctrl+Shift+.): search, snippets, history, Ask AI and
+/// The side panel of terminal tabs (Ctrl+.): search, snippets, history, Ask AI and
 /// appearance, as `TerminalSidePanel` on the Mac. It acts on the active tab's focused pane.
 /// Use it from the UI thread.
 public sealed partial class TerminalSidePanel : ObservableObject
@@ -22,7 +22,7 @@ public sealed partial class TerminalSidePanel : ObservableObject
     [ObservableProperty] private bool searchRegex;
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(SearchSummary))] private int searchIndex = -1;
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(SearchSummary))] private int searchTotal;
-    /// Bumped by Ctrl+Shift+F to put the cursor in the field.
+    /// Bumped by Ctrl+F to put the cursor in the field.
     [ObservableProperty] private int searchFocusRequest;
 
     // Snippets
@@ -49,7 +49,7 @@ public sealed partial class TerminalSidePanel : ObservableObject
 
     // ---- Search ----
 
-    /// Ctrl+Shift+F in a terminal tab: the Search page, with the cursor in its field.
+    /// Ctrl+F in a terminal tab: the Search page, with the cursor in its field.
     public void OpenSearch()
     {
         Page = TerminalPanelPage.Search;

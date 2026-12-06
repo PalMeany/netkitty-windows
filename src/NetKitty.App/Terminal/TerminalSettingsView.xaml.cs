@@ -77,7 +77,7 @@ public sealed partial class TerminalSettingsView : UserControl
         size.Children.Add(Small("", "Bigger text", "fontBigger", () => { Settings.IncreaseFont(); value.Text = ((int)Settings.FontSize).ToString(); }));
         Row(font, "Text Size", null, size);
 
-        var theme = Card("Theme", "The tab bar and side panel take this theme’s colors in a terminal tab. Change it live from a terminal’s side panel (Ctrl+Shift+.).");
+        var theme = Card("Theme", "The tab bar and side panel take this theme’s colors in a terminal tab. Change it live from a terminal’s side panel (Ctrl+.).");
         var themes = new List<(string, string)> { ("Match System", TerminalTheme.SystemId) };
         themes.AddRange(TerminalTheme.Catalog.Select(t => (t.Name, t.Id)));
         Row(theme, "Theme", null, Choice(themes, Settings.ThemeId, "terminalTheme", v => { Settings.ThemeId = v; hub.ThemeChanged(); }));

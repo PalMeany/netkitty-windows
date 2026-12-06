@@ -207,7 +207,7 @@ public sealed partial class TerminalSidePanelView : UserControl
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        searchBox = Field("Search terminal · Ctrl+Shift+F", Panel.SearchQuery, "terminalSearchField", text => Panel.SearchQuery = text);
+        searchBox = Field("Search terminal · Ctrl+F", Panel.SearchQuery, "terminalSearchField", text => Panel.SearchQuery = text);
         searchBox.KeyDown += (_, e) =>
         {
             if (e.Key == VirtualKey.Enter)

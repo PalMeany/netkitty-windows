@@ -140,7 +140,7 @@ public sealed partial class TerminalHub : ObservableObject
 
     // ---- Workspaces ----
 
-    /// Ctrl+Shift+S: saves the tab's layout under a name. Returns why it could not.
+    /// Ctrl+S: saves the tab's layout under a name. Returns why it could not.
     public string? SaveWorkspace(TerminalTabModel tab, string name)
     {
         var saved = Workspaces.Save(name, tab.WorkspaceTree());
