@@ -127,3 +127,28 @@ public class PartsTests
         Assert.StartsWith("bastion listens on 0.0.0.0:9000.", diagram.Spoken);
     }
 }
+
+public class SerialFormTests : IDisposable
+{
+    readonly VaultFixture f = new();
+    public void Dispose() => f.Dispose();
+
+    [Fact]
+    public void SavesASerialHostAndKeepsWhatItDoesNotEdit()
+    {
+        var form = new SerialForm { Path = @"\\.\COM3", BaudRate = 115200 };
+        Assert.True(form.IsValid);
+        Assert.Equal("COM3", form.ResolvedLabel);
+        var id = f.Vault.Save(form.Record(groupId: null));
+        var saved = f.Vault.SerialHost(id)!;
+        Assert.Equal("serial, 115200 8N1", saved.Subtitle());
+        var edited = new SerialForm(saved with { Notes = "rack 4" }) { Parity = "even", Label = "Switch" };
+        f.Vault.Save(edited.Record(saved with { Notes = "rack 4" }));
+        saved = f.Vault.SerialHost(id)!;
+        Assert.Equal(("Switch", "rack 4", "even"), (saved.Label, saved.Notes, saved.Parity));
+        Assert.Single(f.Vault.Listing(null, "").Serials);
+        Assert.False(new SerialForm { Path = "COM1", DataBits = 9 }.IsValid);
+        Assert.Equal([300u, 9600u, 250000u], SerialForm.BaudChoices([9600, 300], 250000));
+        Assert.Equal("usbserial-1410", SerialForm.ShortName("/dev/cu.usbserial-1410"));
+    }
+}

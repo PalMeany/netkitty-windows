@@ -22,6 +22,9 @@ public static class VaultHooks
     /// not opened.
     public static Action<SerialHostRecord>? OpenSerial { get; set; }
 
+    /// Opens a serial port without saving it (Terminal). While unset, the Serial dialog only saves.
+    public static Action<SerialSettings>? OpenSerialPort { get; set; }
+
     /// Runs a snippet on hosts, each in a tab of its own (Terminal). While unset, Run opens a
     /// terminal tab per host and the script is not typed.
     public static Action<string, IReadOnlyList<HostRecord>>? RunSnippet { get; set; }
