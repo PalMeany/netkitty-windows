@@ -247,6 +247,7 @@ public sealed partial class HostEditor : ItemEditor
     public override void Leave()
     {
         Discard();
+        if (IsRemoved) return;
         Save(credentials: true);
     }
 

@@ -78,6 +78,20 @@ public class EditorTests : IDisposable
     }
 
     [Fact]
+    public void ARemovedHostStaysRemovedWhenTheInspectorCloses()
+    {
+        var editor = new HostEditor(f.Vault, Drafts.Host());
+        editor.Address = "10.255.255.1";
+        editor.Label = "to-delete";
+        editor.Flush();
+        Assert.Single(f.Vault.Hosts);
+        Assert.True(editor.Remove());
+        editor.Leave();   // the inspector closes
+        editor.Flush();
+        Assert.Empty(f.Vault.Hosts);
+    }
+
+    [Fact]
     public void LeavingTheHostKeepsTheUsernameTyped()
     {
         // Typed, no Return, then the inspector closes: as on the Mac, it becomes an identity.
