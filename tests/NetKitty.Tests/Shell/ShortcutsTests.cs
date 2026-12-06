@@ -31,17 +31,32 @@ public class ShortcutsTests
     public void LeavesTheShellsControlKeysAlone()
     {
         // Ctrl+letter keys a shell lives on must not be taken while a terminal has the focus.
-        foreach (var letter in "ABCDELNPRUZ")
+        foreach (var letter in "ABCDEFJKLNPRSTUWZ")
             Assert.Null(Shortcuts.Match(new KeyCombo(letter.ToString()), inTerminal: true));
+        Assert.DoesNotContain(Shortcuts.KeysInTerminal, c => c.Modifiers == KeyModifiers.Ctrl && c.Key.Length == 1 && char.IsAsciiLetter(c.Key[0]));
+    }
+
+    [Fact]
+    public void InATerminalTheAppsCtrlLetterKeysTakeShift()
+    {
+        var cs = KeyModifiers.Ctrl | KeyModifiers.Shift;
+        Assert.Equal(ShortcutAction.NewTab, Shortcuts.Match(new KeyCombo("T", cs), true)!.Value.Action);
+        Assert.Equal(ShortcutAction.CloseTab, Shortcuts.Match(new KeyCombo("W", cs), true)!.Value.Action);
+        Assert.Equal(ShortcutAction.CommandPalette, Shortcuts.Match(new KeyCombo("K", cs), true)!.Value.Action);
+        Assert.Equal(ShortcutAction.Find, Shortcuts.Match(new KeyCombo("F", cs), true)!.Value.Action);
+        Assert.Equal(ShortcutAction.SaveWorkspace, Shortcuts.Match(new KeyCombo("S", cs), true)!.Value.Action);
+        // Outside a terminal Ctrl+Shift+T stays Reopen closed tab.
+        Assert.Equal(ShortcutAction.ReopenClosedTab, Shortcuts.Match(new KeyCombo("T", cs), false)!.Value.Action);
+        Assert.Equal(ShortcutAction.NewTab, Shortcuts.Match(new KeyCombo("T"), false)!.Value.Action);
     }
 
     [Fact]
     public void TheRequiredKeysAreThere()
     {
-        Assert.Equal(ShortcutAction.NewTab, Shortcuts.Match(new KeyCombo("T"), true)!.Value.Action);
-        Assert.Equal(ShortcutAction.CloseTab, Shortcuts.Match(new KeyCombo("W"), true)!.Value.Action);
-        Assert.Equal(ShortcutAction.CommandPalette, Shortcuts.Match(new KeyCombo("K"), true)!.Value.Action);
-        Assert.Equal(ShortcutAction.JumpTo, Shortcuts.Match(new KeyCombo("J"), true)!.Value.Action);
+        Assert.Equal(ShortcutAction.NewTab, Shortcuts.Match(new KeyCombo("T"), false)!.Value.Action);
+        Assert.Equal(ShortcutAction.CloseTab, Shortcuts.Match(new KeyCombo("W"), false)!.Value.Action);
+        Assert.Equal(ShortcutAction.CommandPalette, Shortcuts.Match(new KeyCombo("K"), false)!.Value.Action);
+        Assert.Equal(ShortcutAction.JumpTo, Shortcuts.Match(new KeyCombo("J"), false)!.Value.Action);
         Assert.Equal(ShortcutAction.NextTab, Shortcuts.Match(new KeyCombo("Tab"), true)!.Value.Action);
         Assert.Equal(ShortcutAction.PreviousTab,
             Shortcuts.Match(new KeyCombo("[", KeyModifiers.Ctrl | KeyModifiers.Shift), false)!.Value.Action);

@@ -208,11 +208,30 @@ public static class Shortcuts
     public static string Help(string title, ShortcutAction action) =>
         Combo(action) is { } combo ? $"{title} ({combo.Text})" : title;
 
+    /// The key as it works while a terminal has the focus. There a plain Ctrl+letter belongs
+    /// to the shell (Ctrl+W deletes a word, Ctrl+K kills to the end of the line, Ctrl+S stops
+    /// output), so the app's Ctrl+letter keys take Shift as well, as in Windows Terminal:
+    /// Ctrl+Shift+T, Ctrl+Shift+W, Ctrl+Shift+K. Other keys are unchanged.
+    public static KeyCombo InTerminal(KeyCombo combo) =>
+        combo.Modifiers == KeyModifiers.Ctrl && combo.Key is { Length: 1 } key && char.IsAsciiLetterUpper(key[0])
+            ? combo with { Modifiers = KeyModifiers.Ctrl | KeyModifiers.Shift }
+            : combo;
+
     /// The action a key press means, and which of the action's keys it was (Ctrl+3 is
     /// `SelectTab` at 2). `inTerminal` says whether a terminal has the focus: the shell keeps
-    /// the `OutsideTerminal` keys then, and gets the `Terminal` ones from its own view.
+    /// the `OutsideTerminal` keys then, the app's Ctrl+letter keys move to Ctrl+Shift+letter
+    /// (`InTerminal`), and the `Terminal` keys come from the terminal's own view. A moved key
+    /// wins over an app key that already was Ctrl+Shift+letter (Ctrl+Shift+T is New tab in a
+    /// terminal, not Reopen closed tab); that one is then reached from the palette or a menu.
     public static (ShortcutAction Action, int Index)? Match(KeyCombo combo, bool inTerminal)
     {
+        if (inTerminal)
+        {
+            foreach (var shortcut in All.Where(s => s.Scope == ShortcutScope.App))
+                for (var i = 0; i < shortcut.Combos.Count; i++)
+                    if (InTerminal(shortcut.Combos[i]) is var moved && moved != shortcut.Combos[i] && moved == combo)
+                        return (shortcut.Action, i);
+        }
         foreach (var shortcut in All)
         {
             var applies = shortcut.Scope switch
@@ -224,10 +243,17 @@ public static class Shortcuts
             };
             if (!applies) continue;
             for (var i = 0; i < shortcut.Combos.Count; i++)
-                if (shortcut.Combos[i] == combo) return (shortcut.Action, i);
+                if ((inTerminal && shortcut.Scope == ShortcutScope.App ? InTerminal(shortcut.Combos[i]) : shortcut.Combos[i]) == combo)
+                    return (shortcut.Action, i);
         }
         return null;
     }
+
+    /// Every key the terminal view hands to the app instead of the shell.
+    public static IReadOnlyList<KeyCombo> KeysInTerminal { get; } = All
+        .Where(s => s.Scope is ShortcutScope.App or ShortcutScope.Terminal)
+        .SelectMany(s => s.Combos.Select(c => s.Scope == ShortcutScope.App ? InTerminal(c) : c))
+        .Distinct().ToList();
 
     public static string GroupTitle(ShortcutGroup group) => group switch
     {

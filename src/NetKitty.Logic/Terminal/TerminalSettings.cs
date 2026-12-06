@@ -150,9 +150,8 @@ public sealed partial class TerminalSettings : ObservableObject
 
     /// The keys the terminal page hands to the app instead of the shell: every App and
     /// Terminal key of the shell's table (`Shortcuts`), as "Ctrl+Shift+T".
-    public static IReadOnlyList<string> AppKeysInTerminal { get; } = NetKitty.Logic.Shell.Shortcuts.All
-        .Where(s => s.Scope is NetKitty.Logic.Shell.ShortcutScope.App or NetKitty.Logic.Shell.ShortcutScope.Terminal)
-        .SelectMany(s => s.Combos).Select(c => c.Text).Distinct().ToList();
+    public static IReadOnlyList<string> AppKeysInTerminal { get; } = NetKitty.Logic.Shell.Shortcuts.KeysInTerminal
+        .Select(c => c.Text).ToList();
 
     /// The CSS font-family the page uses.
     public string FontFamilyCss() =>

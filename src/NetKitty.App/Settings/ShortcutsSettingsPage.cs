@@ -12,7 +12,13 @@ public sealed class ShortcutsSettingsPage : UserControl
 {
     public ShortcutsSettingsPage()
     {
-        var cards = new List<UIElement>();
+        var note = new TextBlock
+        {
+            Text = "In a terminal, Ctrl+letter keys go to the shell. The app's Ctrl+letter shortcuts work there with Shift added: Ctrl+Shift+T, Ctrl+Shift+W, Ctrl+Shift+K.",
+            TextWrapping = TextWrapping.Wrap, Style = Form.Style("NkBodyTextStyle"), Foreground = Form.Brush("NkTextSecondaryBrush"),
+        };
+        AutomationProperties.SetAutomationId(note, "shortcutsTerminalNote");
+        var cards = new List<UIElement> { note };
         foreach (var (group, shortcuts) in Shortcuts.Groups)
         {
             var rows = new List<UIElement> { Line(new TextBlock { Text = "Shortcut", Style = Form.Style("NkCaptionTextStyle"), Foreground = Form.Brush("NkTextTertiaryBrush") }, "Action", header: true) };
