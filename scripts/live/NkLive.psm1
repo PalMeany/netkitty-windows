@@ -1,13 +1,23 @@
-<#
+﻿<#
   NkLive: drives NetKitty on the PC for live runs. Windows PowerShell 5.1.
 
-  Everything here must run in the interactive desktop session (run-interactive.ps1 does
-  that through a one-shot scheduled task): UI Automation and window capture cannot reach a
-  window from an ssh session.
+  The PC is the owner's gaming PC. A live run must never take focus or show anything:
+  - NetKitty starts minimized and not activated: CreateProcess with STARTF_USESHOWWINDOW
+    and SW_SHOWMINNOACTIVE, plus NETKITTY_LIVE_MINIMIZED=1, the app's own no-activate start.
+  - Nothing here may activate, restore, focus or bring a window forward. There is no
+    SetForegroundWindow, no SetFocus, no restore, no Activate, and no keyboard or mouse
+    input. The only ShowWindow call minimizes without activation (SW_SHOWMINNOACTIVE),
+    as a safety net if a build ignores the minimized start.
+    tests/NetKitty.Tests/Platform/LiveScriptsTests.cs enforces this.
+  - The window is driven through UI Automation patterns only: Invoke, Toggle,
+    SelectionItem, ExpandCollapse, Value.
+  - Screenshots are PrintWindow(PW_RENDERFULLCONTENT) of the minimized window. When that
+    comes back blank, the shot is skipped with a note («нужен прогон без игры»); the
+    window is never restored to capture it.
+  - A foreground guard records the foreground process before, during and after the run.
 
-  Only UI Automation patterns are used: Invoke, Value, Toggle, SelectionItem,
-  ExpandCollapse. No keystrokes or mouse input, global or otherwise. Captures are of the
-  NetKitty window only (PrintWindow with PW_RENDERFULLCONTENT), never of the screen.
+  Everything here must run in the interactive desktop session (run-interactive.ps1 runs
+  it hidden, through a scheduled task, wscript and conhost --headless).
 #>
 Set-StrictMode -Version 2
 Add-Type -AssemblyName UIAutomationClient
@@ -17,19 +27,91 @@ Add-Type -AssemblyName System.Drawing
 if (-not ('NkLive.Native' -as [type])) {
     Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
 using System;
+using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
 namespace NkLive {
 public static class Native {
     [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
-    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
+    [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
+    [StructLayout(LayoutKind.Sequential)] struct WINDOWPLACEMENT {
+        public int length, flags, showCmd; public POINT minPos, maxPos; public RECT normal; }
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct STARTUPINFO {
+        public int cb; public string lpReserved, lpDesktop, lpTitle;
+        public int dwX, dwY, dwXSize, dwYSize, dwXCountChars, dwYCountChars, dwFillAttribute, dwFlags;
+        public short wShowWindow, cbReserved2; public IntPtr lpReserved2, hStdInput, hStdOutput, hStdError; }
+    [StructLayout(LayoutKind.Sequential)] struct PROCESS_INFORMATION {
+        public IntPtr hProcess, hThread; public int dwProcessId, dwThreadId; }
+
+    [DllImport("kernel32.dll", EntryPoint = "CreateProcessW", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern bool CreateProcess(string app, StringBuilder cmd, IntPtr pa, IntPtr ta, bool inherit,
+        uint flags, IntPtr env, string cwd, ref STARTUPINFO si, out PROCESS_INFORMATION pi);
+    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+    [DllImport("user32.dll")] static extern bool GetWindowPlacement(IntPtr hwnd, ref WINDOWPLACEMENT wp);
     [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr hwnd, IntPtr hdc, uint flags);
     [DllImport("user32.dll")] static extern bool IsWindow(IntPtr hwnd);
     [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hwnd);
+    [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr hwnd, int cmd);
     [DllImport("user32.dll")] static extern IntPtr SetProcessDpiAwarenessContext(IntPtr value);
     [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr hwnd);
     const uint PW_RENDERFULLCONTENT = 2;
+    const int STARTF_USESHOWWINDOW = 1;
+    const short SW_SHOWMINNOACTIVE = 7;
+
+    // Physical pixels for window rects and captures.
+    public static void DpiAware() { SetProcessDpiAwarenessContext(new IntPtr(-4)); }
+    public static uint Dpi(IntPtr hwnd) { return GetDpiForWindow(hwnd); }
+    public static bool Alive(IntPtr hwnd) { return IsWindow(hwnd); }
+    public static bool Minimized(IntPtr hwnd) { return IsIconic(hwnd); }
+
+    // Starts exe minimized and not activated: STARTF_USESHOWWINDOW + SW_SHOWMINNOACTIVE.
+    // The environment is this process's. Returns the pid.
+    public static int LaunchMinimizedNoActivate(string exe, string cwd) {
+        var si = new STARTUPINFO();
+        si.cb = Marshal.SizeOf(typeof(STARTUPINFO));
+        si.dwFlags = STARTF_USESHOWWINDOW;
+        si.wShowWindow = SW_SHOWMINNOACTIVE;
+        PROCESS_INFORMATION pi;
+        var cmd = new StringBuilder("\"" + exe + "\"");
+        if (!CreateProcess(exe, cmd, IntPtr.Zero, IntPtr.Zero, false, 0, IntPtr.Zero, cwd, ref si, out pi))
+            throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+        CloseHandle(pi.hThread);
+        CloseHandle(pi.hProcess);
+        return pi.dwProcessId;
+    }
+
+    // Safety net only: minimizes without activating. Never restores.
+    public static void MinimizeNoActivate(IntPtr hwnd) { ShowWindowAsync(hwnd, SW_SHOWMINNOACTIVE); }
+
+    // PrintWindow of the window as it is, minimized included, sized from its normal
+    // placement. Returns null on success, "blank" when nothing was drawn, or an error.
+    public static string Capture(IntPtr hwnd, string path) {
+        if (!IsWindow(hwnd)) return "no such window";
+        var wp = new WINDOWPLACEMENT();
+        wp.length = Marshal.SizeOf(typeof(WINDOWPLACEMENT));
+        if (!GetWindowPlacement(hwnd, ref wp)) return "GetWindowPlacement failed";
+        int w = wp.normal.Right - wp.normal.Left, h = wp.normal.Bottom - wp.normal.Top;
+        if (w <= 0 || h <= 0) return "the window has no size";
+        using (var bmp = new Bitmap(w, h, PixelFormat.Format32bppArgb)) {
+            using (var g = Graphics.FromImage(bmp)) {
+                IntPtr hdc = g.GetHdc();
+                bool ok;
+                try { ok = PrintWindow(hwnd, hdc, PW_RENDERFULLCONTENT); }
+                finally { g.ReleaseHdc(hdc); }
+                if (!ok) return "PrintWindow failed";
+            }
+            // A minimized window prints only its iconic caption stub (about 160x28 at
+            // 96 dpi) in the top-left corner; the rest stays empty. Measured on the PC.
+            int skip = IsIconic(hwnd) ? (int)(GetDpiForWindow(hwnd) * 4.2) : 0;
+            if (Uniform(bmp, skip, skip / 5)) return "blank";
+            bmp.Save(path, ImageFormat.Png);
+        }
+        return null;
+    }
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     struct CREDENTIAL {
@@ -61,32 +143,70 @@ public static class Native {
         return n;
     }
 
-    // Physical pixels for window rects and captures.
-    public static void DpiAware() { SetProcessDpiAwarenessContext(new IntPtr(-4)); }
+    // True when a grid of samples outside the top-left skipW x skipH corner is all one
+    // colour: nothing was rendered there.
+    public static bool Uniform(Bitmap bmp, int skipW, int skipH) {
+        int first = bmp.GetPixel(bmp.Width - 1, bmp.Height - 1).ToArgb();
+        for (int y = 0; y < bmp.Height; y += Math.Max(1, bmp.Height / 40))
+            for (int x = 0; x < bmp.Width; x += Math.Max(1, bmp.Width / 40))
+                if (!(x < skipW && y < skipH) && bmp.GetPixel(x, y).ToArgb() != first) return false;
+        return true;
+    }
+}
 
-    public static uint Dpi(IntPtr hwnd) { return GetDpiForWindow(hwnd); }
+// Who has the foreground: the process name, and whether its window covers its monitor.
+// Window titles are not read: they are the owner's.
+public static class Guard {
+    [StructLayout(LayoutKind.Sequential)] struct MONITORINFO { public int cbSize; public Native.RECT rcMonitor, rcWork; public int dwFlags; }
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd, out Native.RECT rect);
+    [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
+    [DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr monitor, ref MONITORINFO info);
 
-    public static bool Alive(IntPtr hwnd) { return IsWindow(hwnd); }
+    public static string Foreground() {
+        IntPtr h = GetForegroundWindow();
+        if (h == IntPtr.Zero) return "(none)";
+        uint pid; GetWindowThreadProcessId(h, out pid);
+        string name;
+        try { name = Process.GetProcessById((int)pid).ProcessName; } catch { name = "?"; }
+        return name + " pid " + pid + (Fullscreen(h) ? " fullscreen" : "");
+    }
 
-    // Renders only this window, from its own contents, into a PNG.
-    public static string Capture(IntPtr hwnd, string path) {
-        if (!IsWindow(hwnd)) return "no such window";
-        if (IsIconic(hwnd)) return "the window is minimised";
-        RECT r;
-        if (!GetWindowRect(hwnd, out r)) return "GetWindowRect failed";
-        int w = r.Right - r.Left, h = r.Bottom - r.Top;
-        if (w <= 0 || h <= 0) return "the window has no size";
-        using (var bmp = new Bitmap(w, h, PixelFormat.Format32bppArgb)) {
-            using (var g = Graphics.FromImage(bmp)) {
-                IntPtr hdc = g.GetHdc();
-                bool ok;
-                try { ok = PrintWindow(hwnd, hdc, PW_RENDERFULLCONTENT); }
-                finally { g.ReleaseHdc(hdc); }
-                if (!ok) return "PrintWindow failed";
-            }
-            bmp.Save(path, ImageFormat.Png);
-        }
-        return null;
+    public static uint ForegroundPid() {
+        uint pid = 0; IntPtr h = GetForegroundWindow();
+        if (h != IntPtr.Zero) GetWindowThreadProcessId(h, out pid);
+        return pid;
+    }
+
+    static bool Fullscreen(IntPtr h) {
+        Native.RECT r;
+        if (!GetWindowRect(h, out r)) return false;
+        var mi = new MONITORINFO(); mi.cbSize = Marshal.SizeOf(typeof(MONITORINFO));
+        if (!GetMonitorInfo(MonitorFromWindow(h, 2), ref mi)) return false;
+        return r.Left <= mi.rcMonitor.Left && r.Top <= mi.rcMonitor.Top &&
+               r.Right >= mi.rcMonitor.Right && r.Bottom >= mi.rcMonitor.Bottom;
+    }
+
+    static Timer timer;
+    static readonly List<string> seen = new List<string>();
+    static string last;
+
+    // Samples the foreground every intervalMs, keeping each change.
+    public static void Start(int intervalMs) {
+        lock (seen) { seen.Clear(); last = null; }
+        timer = new Timer(_ => Sample(), null, 0, intervalMs);
+    }
+
+    static void Sample() {
+        string now = Foreground();
+        lock (seen) { if (now != last) { seen.Add(DateTime.Now.ToString("HH:mm:ss.fff") + " " + now); last = now; } }
+    }
+
+    public static string[] Stop() {
+        if (timer != null) { timer.Dispose(); timer = null; }
+        Sample();
+        lock (seen) { return seen.ToArray(); }
     }
 }
 }
@@ -96,15 +216,26 @@ public static class Native {
 
 $script:Process = $null
 $script:Window = $null
+$script:Hwnd = [IntPtr]::Zero
 $AE = [System.Windows.Automation.AutomationElement]
 $TS = [System.Windows.Automation.TreeScope]
+
+# Note for a skipped shot, in Russian as the reports are.
+$script:NeedsRunWithoutGame = 'нужен прогон без игры'
 
 function Write-NkLog([string]$Message) {
     $line = "[{0}] {1}" -f (Get-Date -Format 'HH:mm:ss.fff'), $Message
     Write-Host $line
 }
 
-<# Starts NetKitty with its own data folder and waits for its main window. #>
+<# The process that has the foreground now: "name pid N [fullscreen]". #>
+function Get-NkForeground { return [NkLive.Guard]::Foreground() }
+
+function Start-NkForegroundWatch([int]$IntervalMs = 100) { [NkLive.Guard]::Start($IntervalMs) }
+function Stop-NkForegroundWatch { return [NkLive.Guard]::Stop() }
+
+<# Starts NetKitty minimized and not activated, with its own data folder, and waits for
+   its (minimized) main window. #>
 function Start-NetKitty {
     param(
         [Parameter(Mandatory)] [string]$Exe,
@@ -115,20 +246,26 @@ function Start-NetKitty {
     if (-not (Test-Path $Exe)) { throw "no NetKitty at $Exe" }
     if ($Fresh -and (Test-Path $DataDir)) { Remove-Item -Recurse -Force $DataDir }
     New-Item -ItemType Directory -Force $DataDir | Out-Null
-    $psi = New-Object System.Diagnostics.ProcessStartInfo
-    $psi.FileName = $Exe
-    $psi.WorkingDirectory = Split-Path -Parent $Exe
-    $psi.UseShellExecute = $false
-    $psi.EnvironmentVariables['NETKITTY_DATA_DIR'] = $DataDir
-    $script:Process = [System.Diagnostics.Process]::Start($psi)
-    Write-NkLog "started NetKitty pid $($script:Process.Id), data $DataDir"
+    $env:NETKITTY_DATA_DIR = $DataDir
+    $env:NETKITTY_LIVE_MINIMIZED = '1'
+    $id = [NkLive.Native]::LaunchMinimizedNoActivate($Exe, (Split-Path -Parent $Exe))
+    $script:Process = [System.Diagnostics.Process]::GetProcessById($id)
+    Write-NkLog "started NetKitty pid $id minimized, not activated; data $DataDir"
     $deadline = (Get-Date).AddSeconds($TimeoutSec)
     while ((Get-Date) -lt $deadline) {
         if ($script:Process.HasExited) { throw "NetKitty exited with code $($script:Process.ExitCode)" }
         $script:Process.Refresh()
-        if ($script:Process.MainWindowHandle -ne [IntPtr]::Zero) {
-            $script:Window = $AE::FromHandle($script:Process.MainWindowHandle)
-            Write-NkLog "window 0x$($script:Process.MainWindowHandle.ToString('X')) '$($script:Process.MainWindowTitle)' dpi $([NkLive.Native]::Dpi($script:Process.MainWindowHandle))"
+        $h = $script:Process.MainWindowHandle
+        if ($h -ne [IntPtr]::Zero) {
+            $script:Hwnd = $h
+            if (-not [NkLive.Native]::Minimized($h)) {
+                # A build without NETKITTY_LIVE_MINIMIZED showed itself; put it back down,
+                # without activating anything.
+                [NkLive.Native]::MinimizeNoActivate($h)
+                Write-NkLog 'WARNING: the window was not minimized; minimized it (no activation). The build lacks NETKITTY_LIVE_MINIMIZED?'
+            }
+            $script:Window = $AE::FromHandle($h)
+            Write-NkLog "window 0x$($h.ToString('X')) minimized=$([NkLive.Native]::Minimized($h)) dpi $([NkLive.Native]::Dpi($h))"
             return $script:Process
         }
         Start-Sleep -Milliseconds 250
@@ -173,7 +310,8 @@ function Get-NkPattern($Element, $Pattern) {
     return $null
 }
 
-<# Activates an element through its pattern: Invoke, else Toggle, SelectionItem or ExpandCollapse. #>
+<# Operates an element through a UIA pattern: Invoke, else Toggle, SelectionItem or
+   ExpandCollapse. Never focuses it. #>
 function Invoke-NkElement {
     param([Parameter(Mandatory)] [string]$Id, [int]$TimeoutSec = 10)
     $e = Find-NkElement -Id $Id -TimeoutSec $TimeoutSec
@@ -240,18 +378,24 @@ function Get-NkTree {
     return $lines
 }
 
-<# Captures the NetKitty window, and only it, to a PNG. #>
+<# Captures the minimized NetKitty window with PrintWindow, never restoring it. When the
+   capture is blank, writes <name>.skipped.txt with the note instead and returns
+   'skipped'; otherwise 'saved'. #>
 function Save-NkWindowPng {
     param([Parameter(Mandatory)] [string]$Path, [int]$SettleMs = 300)
     if (-not $script:Process) { throw 'NetKitty is not running' }
     Start-Sleep -Milliseconds $SettleMs
-    $script:Process.Refresh()
-    $err = [NkLive.Native]::Capture($script:Process.MainWindowHandle, $Path)
-    if ($err) { throw "capture failed: $err" }
-    Write-NkLog "shot -> $Path"
+    $err = [NkLive.Native]::Capture($script:Hwnd, $Path)
+    if (-not $err) { Write-NkLog "shot -> $Path"; return 'saved' }
+    $note = [IO.Path]::ChangeExtension($Path, '.skipped.txt')
+    $text = "screenshot skipped: PrintWindow of the minimized window gave $err. $script:NeedsRunWithoutGame"
+    [IO.File]::WriteAllText($note, $text, (New-Object Text.UTF8Encoding($true)))
+    Write-NkLog "shot skipped ($err) -> $note"
+    return 'skipped'
 }
 
-<# Closes NetKitty: asks the window to close, then ends the process if it lingers. #>
+<# Closes NetKitty: WM_CLOSE to its window (activates nothing), then ends the process if
+   it lingers. #>
 function Stop-NetKitty {
     param([int]$TimeoutSec = 10)
     if (-not $script:Process) { return }
@@ -263,9 +407,11 @@ function Stop-NetKitty {
             [void]$script:Process.WaitForExit(5000)
         }
     }
-    Write-NkLog "NetKitty exited ($($script:Process.ExitCode))"
+    $exit = try { $script:Process.ExitCode } catch { '?' }
+    Write-NkLog "NetKitty exited ($exit)"
     $script:Process = $null
     $script:Window = $null
+    $script:Hwnd = [IntPtr]::Zero
 }
 
 <# The credential namespace the app uses for this data folder (WindowsSecretStore.NamespaceFor). #>
@@ -289,6 +435,6 @@ function Clear-NkSecrets([Parameter(Mandatory)] [string]$DataDir) {
     Write-NkLog "cleared $n credential(s) under $ns/"
 }
 
-Export-ModuleMember -Function Write-NkLog, Start-NetKitty, Get-NkWindow, Find-NkElement, Find-NkElementByName,
-    Invoke-NkElement, Set-NkValue, Get-NkValue, Wait-NkElement, Get-NkTree, Save-NkWindowPng, Stop-NetKitty,
-    Get-NkSecretNamespace, Clear-NkSecrets
+Export-ModuleMember -Function Write-NkLog, Get-NkForeground, Start-NkForegroundWatch, Stop-NkForegroundWatch,
+    Start-NetKitty, Get-NkWindow, Find-NkElement, Find-NkElementByName, Invoke-NkElement, Set-NkValue,
+    Get-NkValue, Wait-NkElement, Get-NkTree, Save-NkWindowPng, Stop-NetKitty, Get-NkSecretNamespace, Clear-NkSecrets

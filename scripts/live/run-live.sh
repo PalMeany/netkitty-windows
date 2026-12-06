@@ -3,10 +3,12 @@
 #
 #   scripts/live/run-live.sh <driver.ps1> [run-id] [-- driver args...]
 #   scripts/live/run-live.sh --check          # who is at the console, is it locked
+#   scripts/live/run-live.sh --probe          # also what is in front (a hidden guard-only task)
 #
 # Copies scripts/live/* and the driver to C:\nk\live\scripts, runs run-interactive.ps1 over
-# ssh (which runs the driver on the interactive desktop through a one-shot scheduled task),
-# then copies C:\nk\live\out\<run-id>\{*.png,log.txt,tree.txt} to
+# ssh (which runs the driver hidden on the interactive desktop through a one-shot scheduled
+# task, wscript and conhost --headless; NetKitty starts minimized and never activated), then
+# copies C:\nk\live\out\<run-id>\{*.png,*.skipped.txt,log.txt,tree.txt} to
 # ~/netkitty-shots/<run-id>/. Nothing is sent to this Mac's screen.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -21,7 +23,10 @@ SHOTS="${NK_SHOTS:-$HOME/netkitty-shots}"
 "${SCP[@]}" "$HERE"/NkLive.psm1 "$HERE"/run-interactive.ps1 "$HERE"/*.ps1 "${PC_USER:-user}@$HOST:C:/nk/live/scripts/"
 
 if [ "${1:-}" = "--check" ]; then
-  exec "${SSH[@]}" 'powershell -NoProfile -ExecutionPolicy Bypass -File C:\nk\live\scripts\run-interactive.ps1 -Driver none -CheckOnly'
+  exec "${SSH[@]}" 'powershell -NoProfile -ExecutionPolicy Bypass -File C:\nk\live\scripts\run-interactive.ps1 -CheckOnly'
+fi
+if [ "${1:-}" = "--probe" ]; then
+  exec "${SSH[@]}" "powershell -NoProfile -ExecutionPolicy Bypass -File C:\\nk\\live\\scripts\\run-interactive.ps1 -ProbeForeground -RunId probe-$(date +%H%M%S)"
 fi
 
 DRIVER="${1:?usage: run-live.sh <driver.ps1> [run-id] [-- driver args]}"; shift
@@ -35,12 +40,15 @@ NAME="$(basename "$DRIVER")"
 set +e
 # An empty -DriverArgs '' reaches PowerShell as a missing argument; leave it out then.
 EXTRA=""; [ -n "$ARGS" ] && EXTRA="-DriverArgs '$ARGS'"
+# The driver does not run while a fullscreen app (a game) is in front. NK_ALLOW_FULLSCREEN=1
+# runs it anyway, still minimized and unfocused; only when the owner has agreed.
+[ "${NK_ALLOW_FULLSCREEN:-}" = 1 ] && EXTRA="$EXTRA -AllowFullscreen"
 "${SSH[@]}" "powershell -NoProfile -ExecutionPolicy Bypass -File C:\\nk\\live\\scripts\\run-interactive.ps1 -Driver C:\\nk\\live\\scripts\\$NAME -RunId $RUN $EXTRA"
 CODE=$?
 set -e
 
 mkdir -p "$SHOTS/$RUN"
-for pattern in '*.png' log.txt tree.txt; do
+for pattern in '*.png' '*.skipped.txt' log.txt tree.txt; do
   "${SCP[@]}" "${PC_USER:-user}@$HOST:C:/nk/live/out/$RUN/$pattern" "$SHOTS/$RUN/" 2>/dev/null || true
 done
 echo "fetched to $SHOTS/$RUN:"; ls -1 "$SHOTS/$RUN" | sed 's/^/  /'
