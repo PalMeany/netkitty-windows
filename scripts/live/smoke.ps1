@@ -1,7 +1,8 @@
 <#
 .SYNOPSIS
-  Live smoke run: start NetKitty on a fresh data folder, list its UI tree, capture the
-  window, close it. Run through run-interactive.ps1 (or scripts/live/run-live.sh on the Mac).
+  Live smoke run: start NetKitty minimized and not activated on a fresh data folder, list
+  its UI tree, try a PrintWindow shot of the minimized window, close it, clear its
+  credentials. Run through run-interactive.ps1 (or scripts/live/run-live.sh on the Mac).
 #>
 param(
     [Parameter(Mandatory = $true)] [string]$Out,
@@ -15,7 +16,7 @@ Start-NetKitty -Exe $Exe -DataDir $DataDir -Fresh | Out-Null
 try {
     Start-Sleep -Seconds 2
     Get-NkTree -Path (Join-Path $Out 'tree.txt') | Out-Null
-    Save-NkWindowPng -Path (Join-Path $Out '01-start.png')
+    Save-NkWindowPng -Path (Join-Path $Out '01-start.png') | Out-Null
 } finally {
     Stop-NetKitty
     Clear-NkSecrets -DataDir $DataDir
