@@ -11,14 +11,23 @@ namespace NetKitty.Tests.Platform;
 sealed class FakeCredentials : ICredentialBackend
 {
     public readonly ConcurrentDictionary<string, byte[]> Items = new();
+    /// When each item was written; an item put in `Items` directly counts as very old.
+    public readonly ConcurrentDictionary<string, DateTime> Written = new();
     public int? ReadStatus, WriteStatus, DeleteStatus;
 
-    public int Read(string target, out byte[]? blob)
+    /// No Credential Manager at all, as in an ssh logon.
+    public void NoLogonSession() => ReadStatus = WriteStatus = DeleteStatus = Win32.ErrorNoSuchLogonSession;
+
+    public void Desktop() => ReadStatus = WriteStatus = DeleteStatus = null;
+
+    public int Read(string target, out byte[]? blob, out DateTime lastWrittenUtc)
     {
         blob = null;
+        lastWrittenUtc = default;
         if (ReadStatus is { } s) return s;
         if (!Items.TryGetValue(target, out var v)) return Win32.ErrorNotFound;
         blob = v.ToArray();
+        lastWrittenUtc = Written.TryGetValue(target, out var t) ? t : DateTime.MinValue;
         return Win32.Success;
     }
 
@@ -27,6 +36,7 @@ sealed class FakeCredentials : ICredentialBackend
         if (WriteStatus is { } s) return s;
         if (blob.Length > WindowsSecretStore.MaxCredentialBlob) return Win32.ErrorBadLength;
         Items[target] = blob.ToArray();
+        Written[target] = DateTime.UtcNow;
         return Win32.Success;
     }
 
@@ -178,23 +188,68 @@ public class WindowsSecretStoreTests : IDisposable
     }
 
     [Fact]
-    public void TheCredentialWinsWhenBothExist()
+    public void TheNewerPlaceWinsWhenBothExist()
     {
         var store = Store();
         store.Set("k", Bytes(3000));
+        var file = store.FileFor("k");
         credentials.Items["NetKitty/k"] = [9];
+
+        credentials.Written["NetKitty/k"] = File.GetLastWriteTimeUtc(file).AddSeconds(1);
         Assert.Equal([9], store.Get("k"));
+
+        credentials.Written["NetKitty/k"] = File.GetLastWriteTimeUtc(file);
+        Assert.Equal([9], store.Get("k")!); // a tie goes to the credential
+
+        credentials.Written["NetKitty/k"] = File.GetLastWriteTimeUtc(file).AddSeconds(-1);
+        Assert.Equal(Bytes(3000), store.Get("k")!);
     }
 
     [Fact]
-    public void AFailedMoveToAFileLeavesTheOldValueInForce()
+    public void AMoveToAFileThatFailsHalfWayStillReadsTheNewValue()
     {
         var store = Store();
         store.Set("k", [1]);
+        credentials.Written["NetKitty/k"] = DateTime.UtcNow.AddMinutes(-1);
         credentials.DeleteStatus = 5; // ERROR_ACCESS_DENIED
         Assert.Throws<CoreException.SecretStore>(() => store.Set("k", Bytes(3000)));
         credentials.DeleteStatus = null;
-        Assert.Equal([1], store.Get("k"));
+        Assert.Equal(Bytes(3000), store.Get("k")!);
+    }
+
+    [Fact]
+    public void WithoutALogonSessionSmallValuesGoToFiles()
+    {
+        var store = Store();
+        credentials.NoLogonSession();
+        Assert.Null(store.Get("account_key"));
+        store.Set("account_key", [1, 2, 3]);
+        Assert.Empty(credentials.Items);
+        Assert.True(File.Exists(store.FileFor("account_key")));
+        Assert.Equal([1, 2, 3], store.Get("account_key")!);
+        store.Set("big", Bytes(3000));
+        Assert.Equal(Bytes(3000), store.Get("big")!);
+        store.Delete("account_key");
+        Assert.Null(store.Get("account_key"));
+        Assert.False(File.Exists(store.FileFor("account_key")));
+    }
+
+    [Fact]
+    public void AValueWrittenEitherWayIsFoundFromTheDesktop()
+    {
+        var store = Store();
+        store.Set("refresh_token", [1]); // from the desktop: a credential
+        credentials.Written["NetKitty/refresh_token"] = DateTime.UtcNow.AddMinutes(-1);
+
+        credentials.NoLogonSession(); // then from an ssh session: a file
+        store.Set("refresh_token", [2]);
+
+        credentials.Desktop();
+        Assert.Equal([2], store.Get("refresh_token")!);
+
+        store.Set("refresh_token", [3]); // and back on the desktop: the credential again
+        Assert.False(File.Exists(store.FileFor("refresh_token")));
+        Assert.Equal([3], store.Get("refresh_token")!);
     }
 
     [Fact]
@@ -245,15 +300,6 @@ public class WindowsSecretStoreTests : IDisposable
     }
 
     [Fact]
-    public void ANoLogonSessionErrorSaysSo()
-    {
-        var store = Store();
-        credentials.WriteStatus = Win32.ErrorNoSuchLogonSession;
-        var e = Assert.Throws<CoreException.SecretStore>(() => store.Set("k", [1]));
-        Assert.Contains("logon session", e.reason);
-    }
-
-    [Fact]
     public void AnIsolatedDataFolderGetsItsOwnNamespace()
     {
         var real = Path.Combine(dir, "Real", "NetKitty");
@@ -301,7 +347,7 @@ public sealed class CredentialManagerFactAttribute : FactAttribute
     public CredentialManagerFactAttribute()
     {
         if (!OperatingSystem.IsWindows()) { Skip = "Windows only"; return; }
-        var status = new CredentialManagerBackend().Read("NetKitty-probe/none", out _);
+        var status = new CredentialManagerBackend().Read("NetKitty-probe/none", out _, out _);
         if (status == Win32.ErrorNoSuchLogonSession) Skip = "Credential Manager has no logon session here";
     }
 }
@@ -323,10 +369,11 @@ public class RealWindowsSecretStoreTests : IDisposable
         Directory.Delete(dir, true);
     }
 
-    [CredentialManagerFact]
+    /// Runs in any Windows logon: over ssh, small values fall back to DPAPI files.
+    [WindowsFact]
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
     public void RoundTripsSmallAndLargeValues()
     {
-        if (!OperatingSystem.IsWindows()) return;
         var store = new WindowsSecretStore(dir, new CredentialManagerBackend(), new DpapiProtector(), ns);
         Assert.Null(store.Get("small"));
         store.Set("small", [1, 2, 3]);
@@ -341,6 +388,20 @@ public class RealWindowsSecretStoreTests : IDisposable
         store.Delete("big");
         Assert.Null(store.Get("small"));
         Assert.Null(store.Get("big"));
+    }
+
+    [CredentialManagerFact]
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    public void CredentialManagerKeepsTheBlobAndTheWriteTime()
+    {
+        var backend = new CredentialManagerBackend();
+        var before = DateTime.UtcNow.AddSeconds(-5);
+        Assert.Equal(Win32.Success, backend.Write($"{ns}/small", [4, 5]));
+        Assert.Equal(Win32.Success, backend.Read($"{ns}/small", out var blob, out var written));
+        Assert.Equal([4, 5], blob!);
+        Assert.InRange(written, before, DateTime.UtcNow.AddSeconds(5));
+        Assert.Equal(Win32.Success, backend.Delete($"{ns}/small"));
+        Assert.Equal(Win32.ErrorNotFound, backend.Read($"{ns}/small", out _, out _));
     }
 
     [WindowsFact]

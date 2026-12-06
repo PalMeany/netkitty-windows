@@ -9,7 +9,8 @@ namespace NetKitty.Core.Platform;
 /// there is no such credential.
 public interface ICredentialBackend
 {
-    int Read(string target, out byte[]? blob);
+    /// The blob and when the credential was last written (UTC).
+    int Read(string target, out byte[]? blob, out DateTime lastWrittenUtc);
     int Write(string target, byte[] blob);
     int Delete(string target);
 }
@@ -38,12 +39,17 @@ public static class Win32
 /// fit there, and go to DPAPI-encrypted files, `&lt;data dir&gt;/secrets/&lt;sha256(key)&gt;.bin`,
 /// readable only by this Windows user. There is no plain-text fallback anywhere.
 ///
-/// When both places hold a key, the credential wins. The writes are ordered so that a crash
-/// half-way never brings back an old or deleted value:
+/// When both places hold a key, the one written last wins (the credential on a tie). The
+/// writes are ordered so that a crash half-way never brings back an old or deleted value:
 /// - a small value is written to Credential Manager, then the file is removed;
-/// - a large value is written to its file, then the credential is removed (a crash between
-///   leaves the old value in force, as if the write had not happened);
+/// - a large value is written to its file, then the credential is removed;
 /// - delete removes the file, then the credential.
+///
+/// A logon without a credential set (an ssh session with key auth, a service) gets
+/// ERROR_NO_SUCH_LOGON_SESSION from Credential Manager. Small values then go to DPAPI files
+/// too, and reads look in both places, so a value written either way is found. What such a
+/// session cannot do is delete a credential written from the desktop: it removes the file
+/// and leaves the credential, which it cannot see.
 ///
 /// Errors say what failed and the Win32 code, never the key's name or any secret.
 public sealed class WindowsSecretStore : SecretStore
@@ -98,19 +104,23 @@ public sealed class WindowsSecretStore : SecretStore
     {
         lock (gate)
         {
-            var status = credentials.Read(TargetFor(key), out var blob);
-            if (status == Win32.Success) return blob ?? [];
-            if (status != Win32.ErrorNotFound) throw Failure("reading from Credential Manager", status);
+            var status = credentials.Read(TargetFor(key), out var blob, out var credentialWritten);
+            if (status != Win32.Success && status != Win32.ErrorNotFound && status != Win32.ErrorNoSuchLogonSession)
+                throw Failure("reading from Credential Manager", status);
+            var hasCredential = status == Win32.Success;
 
             var file = FileFor(key);
             byte[] cipher;
             try
             {
-                if (!File.Exists(file)) return null;
+                if (!File.Exists(file)) return hasCredential ? blob ?? [] : null;
+                if (hasCredential && File.GetLastWriteTimeUtc(file) <= credentialWritten) return blob ?? [];
                 cipher = File.ReadAllBytes(file);
             }
-            catch (FileNotFoundException) { return null; }
-            catch (DirectoryNotFoundException) { return null; }
+            catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
+            {
+                return hasCredential ? blob ?? [] : null;
+            }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 throw Failure("reading a protected secret file", e);
@@ -133,16 +143,16 @@ public sealed class WindowsSecretStore : SecretStore
             if (value.Length <= MaxCredentialBlob)
             {
                 var status = credentials.Write(TargetFor(key), value);
-                if (status != Win32.Success) throw Failure("writing to Credential Manager", status);
-                DeleteFile(key);
+                if (status == Win32.Success)
+                {
+                    DeleteFile(key);
+                    return;
+                }
+                if (status != Win32.ErrorNoSuchLogonSession) throw Failure("writing to Credential Manager", status);
+                // No Credential Manager in this logon: the file is the only place.
             }
-            else
-            {
-                WriteFile(key, value);
-                var status = credentials.Delete(TargetFor(key));
-                if (status != Win32.Success && status != Win32.ErrorNotFound)
-                    throw Failure("replacing a Credential Manager item", status);
-            }
+            WriteFile(key, value);
+            DeleteCredential(key, "replacing a Credential Manager item");
         }
     }
 
@@ -151,10 +161,17 @@ public sealed class WindowsSecretStore : SecretStore
         lock (gate)
         {
             DeleteFile(key);
-            var status = credentials.Delete(TargetFor(key));
-            if (status != Win32.Success && status != Win32.ErrorNotFound)
-                throw Failure("deleting from Credential Manager", status);
+            DeleteCredential(key, "deleting from Credential Manager");
         }
+    }
+
+    /// A logon without Credential Manager has no credential it could see, so there is
+    /// nothing for it to delete.
+    void DeleteCredential(string key, string action)
+    {
+        var status = credentials.Delete(TargetFor(key));
+        if (status != Win32.Success && status != Win32.ErrorNotFound && status != Win32.ErrorNoSuchLogonSession)
+            throw Failure(action, status);
     }
 
     void WriteFile(string key, byte[] value)
@@ -197,12 +214,8 @@ public sealed class WindowsSecretStore : SecretStore
     }
 
     /// Carries the action and the Win32 code, never the key or the value.
-    static CoreException Failure(string action, int status) => status switch
-    {
-        Win32.ErrorNoSuchLogonSession => new CoreException.SecretStore(
-            "Credential Manager is not available in this logon session"),
-        _ => new CoreException.SecretStore($"{action} failed ({status})"),
-    };
+    static CoreException Failure(string action, int status) =>
+        new CoreException.SecretStore($"{action} failed ({status})");
 
     /// Exception messages can carry paths; keep only the type and the HRESULT.
     static CoreException Failure(string action, Exception e) =>

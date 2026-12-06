@@ -45,9 +45,10 @@ public sealed unsafe class CredentialManagerBackend : ICredentialBackend
     [DllImport("advapi32.dll", EntryPoint = "CredFree")]
     static extern void CredFree(IntPtr buffer);
 
-    public int Read(string target, out byte[]? blob)
+    public int Read(string target, out byte[]? blob, out DateTime lastWrittenUtc)
     {
         blob = null;
+        lastWrittenUtc = default;
         if (!CredRead(target, CredTypeGeneric, 0, out var handle)) return Marshal.GetLastPInvokeError();
         try
         {
@@ -55,6 +56,8 @@ public sealed unsafe class CredentialManagerBackend : ICredentialBackend
             blob = credential->CredentialBlobSize == 0
                 ? []
                 : new ReadOnlySpan<byte>(credential->CredentialBlob, (int)credential->CredentialBlobSize).ToArray();
+            var ft = credential->LastWritten;
+            lastWrittenUtc = DateTime.FromFileTimeUtc(((long)(uint)ft.dwHighDateTime << 32) | (uint)ft.dwLowDateTime);
             return Win32.Success;
         }
         finally
