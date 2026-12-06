@@ -231,7 +231,10 @@ public class LiveScriptsTests
         Assert.True(start.IndexOf("Assert-NkNoGame", idle, StringComparison.Ordinal) is var again && again > idle && again < launch,
             "check for a game again right before the launch");
         // The owner's input minimizes our windows and stops the run with exit 7.
-        Assert.Contains("OwnerReason = \"input from the owner (\" + Describe() + \")\";\n            MinimizeOurs();", module);
+        // His input while NetKitty is in front: minimize ours, stop. Behind his app: carry on.
+        Assert.Contains("if (OursInFront()) {\n                OwnerReason = \"input from the owner (\" + Describe() + \")\";\n                MinimizeOurs();", module);
+        // No foreground request while he is using the PC.
+        Assert.Contains("if ([NkLive.Normal]::IdleMs() -lt 10000) { throw \"NOFOCUS:", module);
         Assert.Contains("if ([NkLive.Normal]::OwnerReason) { throw \"OWNER:", module);
         Assert.Contains("`$code = 7", Code("run-interactive.ps1"));
     }

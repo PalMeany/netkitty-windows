@@ -17,10 +17,11 @@
     dota2, valorant, ...) or a fullscreen foreground window that is not ours. On the first
     sign it minimizes NetKitty's own windows (SW_MINIMIZE, our process only), and from then
     on every step and every send refuses. Steam alone is fine.
-  - Watch for the owner: NetKitty starts only after the PC has had no input for a while
-    (GetLastInputInfo: only the time of the last input, never what it was). Any input that
-    is not ours after that (a key, a click, a mouse move) means he is back: our windows are
-    minimized, so his typing goes back where he meant it, and the run stops (exit 7).
+  - Watch for the owner: NetKitty starts only after 15 s without input (GetLastInputInfo:
+    only the time of the last input, never what it was), so a new window can't catch him
+    mid-sentence. Input that is not ours while NetKitty is in front means his keys would
+    land here: our windows are minimized and the run stops (exit 7). While another app is in
+    front, the run goes on behind it with UI Automation only, and key steps are skipped.
   Other applications' windows are never touched: windows are enumerated only to find the
   ones that belong to our process.
 #>
@@ -160,6 +161,8 @@ public static class Normal {
     static volatile bool sending;
     static uint lastSend, watchFrom;
     public static volatile string OwnerReason;
+    // Times the owner used another app during the run (not stopped: NetKitty was not in front).
+    public static int OwnerSeen;
 
     static uint LastInput() {
         var i = new LASTINPUTINFO(); i.cbSize = (uint)Marshal.SizeOf(typeof(LASTINPUTINFO));
@@ -193,7 +196,7 @@ public static class Normal {
     public static long IdleMs() { return (long)unchecked((uint)Environment.TickCount - LastInput()); }
 
     // From now on, any input that is not ours means the owner is back.
-    public static void WatchOwnerFromNow() { watchFrom = (uint)Environment.TickCount; OwnerReason = null; }
+    public static void WatchOwnerFromNow() { watchFrom = (uint)Environment.TickCount; OwnerReason = null; OwnerSeen = 0; }
 
     // Input newer than the watch start and than our own last send (with a margin for the
     // send to land) came from the owner.
@@ -270,9 +273,15 @@ public static class Normal {
     static void Tick() {
         if (GameReason != null || OwnerReason != null) return;
         if (OwnerActive()) {
-            OwnerReason = "input from the owner (" + Describe() + ")";
-            MinimizeOurs();
-            return;
+            if (OursInFront()) {
+                // His keys would land in NetKitty: give them back, and stop.
+                OwnerReason = "input from the owner (" + Describe() + ")";
+                MinimizeOurs();
+                return;
+            }
+            // He is using another app; our window stays behind his, driven by UIA only.
+            OwnerSeen++;
+            watchFrom = LastInput();
         }
         string why = CheckGame();
         if (why == null) return;
@@ -300,7 +309,7 @@ function Assert-NkNoGame {
         if ($why) { [NkLive.Normal]::GameReason = $why; [void][NkLive.Normal]::MinimizeOurs() }
     }
     if ($why) { throw "GAME: $why; NetKitty minimized, run stopped" }
-    if (-not [NkLive.Normal]::OwnerReason -and [NkLive.Normal]::OwnerActive()) {
+    if (-not [NkLive.Normal]::OwnerReason -and [NkLive.Normal]::OwnerActive() -and [NkLive.Normal]::OursInFront()) {
         [NkLive.Normal]::OwnerReason = "input from the owner ($([NkLive.Normal]::Describe()))"; [void][NkLive.Normal]::MinimizeOurs()
     }
     if ([NkLive.Normal]::OwnerReason) { throw "OWNER: $([NkLive.Normal]::OwnerReason); NetKitty minimized, run stopped" }
@@ -321,7 +330,7 @@ function Wait-NkOwnerIdle([int]$Seconds = 120, [int]$TimeoutSec = 1200) {
 <# Starts NetKitty maximized and in front, with its own data folder, and the game watch. #>
 function Start-NetKittyNormal {
     param([Parameter(Mandatory)] [string]$Exe, [Parameter(Mandatory)] [string]$DataDir,
-        [switch]$Fresh, [int]$TimeoutSec = 60, [hashtable]$Env = @{}, [int]$IdleSec = 210, [int]$IdleTimeoutSec = 1200)
+        [switch]$Fresh, [int]$TimeoutSec = 60, [hashtable]$Env = @{}, [int]$IdleSec = 15, [int]$IdleTimeoutSec = 1200)
     if (-not (Test-Path $Exe)) { throw "no NetKitty at $Exe" }
     Assert-NkNoGame
     Wait-NkOwnerIdle -Seconds $IdleSec -TimeoutSec $IdleTimeoutSec
@@ -371,6 +380,8 @@ $script:Vk = @{ CTRL = 0x11; SHIFT = 0x10; ALT = 0x12; WIN = 0x5B; TAB = 0x09; E
    if Windows refuses it, the step is skipped, never forced: NOFOCUS. #>
 function Assert-NkInFront([string]$What) {
     if ([NkLive.Normal]::OursInFront()) { return }
+    # Never pull the foreground while the owner is using the PC: his next key would land here.
+    if ([NkLive.Normal]::IdleMs() -lt 10000) { throw "NOFOCUS: not $What`: the owner is using the PC" }
     if (-not (Request-NkForeground)) {
         throw "NOFOCUS: not $What`: Windows keeps $(Get-NkForeground) in front"
     }
@@ -459,6 +470,7 @@ function Stop-NkNormal {
     [NkLive.Normal]::StopWatch()
     if ([NkLive.Normal]::GameReason) { Write-NkLog "GAME: $([NkLive.Normal]::GameReason)" }
     if ([NkLive.Normal]::OwnerReason) { Write-NkLog "OWNER: $([NkLive.Normal]::OwnerReason)" }
+    if ([NkLive.Normal]::OwnerSeen -gt 0) { Write-NkLog "the owner used other apps during the run ($([NkLive.Normal]::OwnerSeen) times); NetKitty stayed behind" }
 }
 
 Export-ModuleMember -Function Assert-NkNoGame, Wait-NkOwnerIdle, Set-NkFocus, Set-NkWindowSize, Start-NetKittyNormal, Request-NkForeground, Send-NkChord, Send-NkText,
