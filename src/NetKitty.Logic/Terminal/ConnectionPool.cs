@@ -183,10 +183,16 @@ public sealed partial class ConnectionPool : ObservableObject
             $"This host connects with {protocol.Other}, which this version of NetKitty does not know. Update NetKitty to connect.");
     }
 
-    /// Starts a local shell. Null on a system without a pseudo console: tests set their own.
-    public StreamOpener? LocalShell { get; set; } = OperatingSystem.IsWindows()
-        ? (cols, rows, _, d, _) => Task.FromResult(LocalShellChannel.Start(cols, rows, d))
-        : null;
+    /// How the app starts a local shell: set by the app on Windows. Null elsewhere and in
+    /// tests, so that nothing offers a local terminal there.
+    public static StreamOpener? DefaultLocalShell { get; set; }
+
+    /// The real pseudo console, for the app to set as `DefaultLocalShell`.
+    public static readonly StreamOpener PseudoConsole =
+        (cols, rows, _, d, _) => Task.FromResult(LocalShellChannel.Start(cols, rows, d));
+
+    /// Starts a local shell, or null when there is none.
+    public StreamOpener? LocalShell { get; set; } = DefaultLocalShell;
 
     /// A shell on this PC. It is not a connection, so the Logs do not list it.
     SessionRoute LocalRoute() => LocalShell is { } open

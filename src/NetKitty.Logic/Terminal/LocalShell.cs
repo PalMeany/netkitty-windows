@@ -74,6 +74,9 @@ public sealed class LocalShellChannel : ITerminalChannel
                 throw new Win32Exception();
             var startup = new StartupInfoEx { AttributeList = attributes };
             startup.StartupInfo.Size = Marshal.SizeOf<StartupInfoEx>();
+            // Empty standard handles: without this, a shell started by a process whose own
+            // output is redirected writes there instead of to the pseudo console.
+            startup.StartupInfo.Flags = UseStdHandles;
             var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             if (!CreateProcessW(null, commandLine, IntPtr.Zero, IntPtr.Zero, false, ExtendedStartupInfoPresent | UnicodeEnvironment,
                     IntPtr.Zero, Directory.Exists(home) ? home : null, ref startup, out var info))
@@ -176,6 +179,7 @@ public sealed class LocalShellChannel : ITerminalChannel
     const uint ExtendedStartupInfoPresent = 0x00080000;
     const uint UnicodeEnvironment = 0x00000400;
     const uint StillActive = 259;
+    const int UseStdHandles = 0x00000100;
     const uint Infinite = 0xFFFFFFFF;
 
     [StructLayout(LayoutKind.Sequential)]
