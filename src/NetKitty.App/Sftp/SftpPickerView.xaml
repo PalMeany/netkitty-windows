@@ -1,0 +1,118 @@
+<UserControl
+    x:Class="NetKitty.App.Sftp.SftpPickerView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:NetKitty.App.Sftp"
+    xmlns:core="using:NetKitty.Core.Ffi">
+    <!-- A pane waiting for a pick, as the Mac's SftpPanePicker: the same header as the
+         others, then the hosts, and this PC. Owner: sftp. -->
+    <UserControl.Resources>
+        <CornerRadius x:Key="PickerRadiusMd">8</CornerRadius>
+        <CornerRadius x:Key="PickerRadiusLg">10</CornerRadius>
+        <Thickness x:Key="PickerPadding">24,60,24,16</Thickness>
+    </UserControl.Resources>
+    <Grid Background="{ThemeResource NkBgAppBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="48" />
+            <RowDefinition Height="1" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Grid Padding="16,0" ColumnSpacing="{StaticResource NkSpaceSm}" Background="{ThemeResource NkBgSidebarBrush}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Border Width="22" Height="22" CornerRadius="6" VerticalAlignment="Center" Background="{ThemeResource NkBgSelectedBrush}">
+                <FontIcon Glyph="&#xE968;" FontSize="12" Foreground="{ThemeResource NkTextSecondaryBrush}" />
+            </Border>
+            <DropDownButton x:Name="SourceButton" Grid.Column="1" Background="Transparent" BorderThickness="0" Padding="6,4"
+                            CornerRadius="{StaticResource PickerRadiusMd}"
+                            AutomationProperties.AutomationId="paneSource" AutomationProperties.Name="Select Host">
+                <TextBlock Text="Select Host" FontSize="{StaticResource NkFontBody}" FontWeight="Medium"
+                           Foreground="{ThemeResource NkTextPrimaryBrush}" />
+                <DropDownButton.Flyout>
+                    <MenuFlyout x:Name="SourceMenu" Placement="BottomEdgeAlignedLeft" Opening="OnSourceMenuOpening" />
+                </DropDownButton.Flyout>
+            </DropDownButton>
+            <DropDownButton Grid.Column="3" Content="Actions" Background="Transparent" BorderThickness="0" Padding="8,4"
+                            CornerRadius="{StaticResource PickerRadiusMd}" FontSize="{StaticResource NkFontBody}"
+                            AutomationProperties.AutomationId="pickerActions">
+                <DropDownButton.Flyout>
+                    <MenuFlyout Placement="BottomEdgeAlignedRight">
+                        <MenuFlyoutItem Text="Show Local" Click="OnShowLocal" AutomationProperties.AutomationId="actionShowLocal">
+                            <MenuFlyoutItem.Icon>
+                                <FontIcon Glyph="&#xE7F8;" />
+                            </MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                    </MenuFlyout>
+                </DropDownButton.Flyout>
+            </DropDownButton>
+        </Grid>
+        <Border Grid.Row="1" Background="{ThemeResource NkBorderSubtleBrush}" />
+
+        <Grid Grid.Row="2" Padding="{StaticResource PickerPadding}" RowSpacing="{StaticResource NkSpaceLg}" MaxWidth="420">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <StackPanel Spacing="{StaticResource NkSpaceXs}" HorizontalAlignment="Center">
+                <TextBlock Text="Connect to host" HorizontalAlignment="Center" FontSize="{StaticResource NkFontTitle}" FontWeight="SemiBold"
+                           Foreground="{ThemeResource NkTextPrimaryBrush}" />
+                <TextBlock Text="Pick a host to browse its files, or show this PC." HorizontalAlignment="Center"
+                           FontSize="{StaticResource NkFontBody}" Foreground="{ThemeResource NkTextSecondaryBrush}" />
+            </StackPanel>
+            <TextBox x:Name="Search" Grid.Row="1" PlaceholderText="Search hosts" TextChanged="OnSearchChanged"
+                     KeyDown="OnSearchKeyDown"
+                     AutomationProperties.AutomationId="sftpHostSearch" AutomationProperties.Name="Search hosts" />
+            <Grid Grid.Row="2">
+                <ListView x:Name="HostList" SelectionMode="None" IsItemClickEnabled="True" ItemClick="OnHostClick"
+                          AutomationProperties.AutomationId="sftpHostList" AutomationProperties.Name="Hosts">
+                    <ListView.ItemContainerStyle>
+                        <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                            <Setter Property="Padding" Value="0" />
+                            <Setter Property="Margin" Value="0,0,0,4" />
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                        </Style>
+                    </ListView.ItemContainerStyle>
+                    <ListView.ItemTemplate>
+                        <DataTemplate x:DataType="core:HostRecord">
+                            <Grid Height="46" Padding="12,0" ColumnSpacing="{StaticResource NkSpaceMd}"
+                                  CornerRadius="{StaticResource PickerRadiusLg}" Background="{ThemeResource NkBgSurfaceBrush}"
+                                  AutomationProperties.Name="{x:Bind Label}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Border Width="28" Height="28" CornerRadius="6" VerticalAlignment="Center" Background="{ThemeResource NkOsGenericBrush}">
+                                    <TextBlock Text="{x:Bind local:SftpUi.Initial(Label)}" FontWeight="SemiBold" FontSize="{StaticResource NkFontCaption}"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{ThemeResource NkTextOnAccentBrush}" />
+                                </Border>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <TextBlock Text="{x:Bind Label}" FontSize="{StaticResource NkFontBody}" TextTrimming="CharacterEllipsis"
+                                               Foreground="{ThemeResource NkTextPrimaryBrush}" />
+                                    <TextBlock Text="{x:Bind Address}" FontSize="{StaticResource NkFontCaption}" TextTrimming="CharacterEllipsis"
+                                               Foreground="{ThemeResource NkTextSecondaryBrush}" />
+                                </StackPanel>
+                            </Grid>
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
+                <TextBlock x:Name="EmptyText" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,8,0,0"
+                           FontSize="{StaticResource NkFontBody}" Foreground="{ThemeResource NkTextSecondaryBrush}" Visibility="Collapsed" />
+            </Grid>
+        </Grid>
+
+        <Button Grid.Row="3" HorizontalAlignment="Center" Margin="0,0,0,20" Click="OnShowLocal"
+                Background="Transparent" BorderThickness="0" AutomationProperties.AutomationId="showLocal">
+            <StackPanel Orientation="Horizontal" Spacing="{StaticResource NkSpaceSm}">
+                <FontIcon Glyph="&#xE7F8;" FontSize="14" />
+                <TextBlock Text="Show Local" />
+            </StackPanel>
+        </Button>
+    </Grid>
+</UserControl>
