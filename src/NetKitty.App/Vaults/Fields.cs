@@ -13,7 +13,7 @@ static class Fields
     {
         BorderBrush = Nk.B("NkBorderInputBrush"),
         BorderThickness = Nk.T(1),
-        CornerRadius = new CornerRadius(Nk.RadiusMd),
+        CornerRadius = Nk.CornerMd,
         Padding = Nk.T(Nk.SpaceSm, 0),
         MinHeight = Nk.FieldHeight,
         Child = content,
@@ -71,7 +71,7 @@ static class Fields
             MaxHeight = Math.Max(height, 320),
             FontSize = Nk.FontTable,
             IsSpellCheckEnabled = false,
-            CornerRadius = new CornerRadius(Nk.RadiusMd),
+            CornerRadius = Nk.CornerMd,
             BorderBrush = Nk.B("NkBorderInputBrush"),
             Background = Nk.Transparent,
         }.Id(id).Named(prompt.TrimEnd(' ', '*'));
@@ -103,7 +103,7 @@ static class Fields
             Background = Nk.Transparent,
             BorderBrush = Nk.B("NkBorderInputBrush"),
             BorderThickness = Nk.T(1),
-            CornerRadius = new CornerRadius(Nk.RadiusMd),
+            CornerRadius = Nk.CornerMd,
             MinHeight = Nk.FieldHeight,
             Padding = Nk.T(Nk.SpaceSm, 0),
         }.Id(id ?? "picker." + name).Named(name);

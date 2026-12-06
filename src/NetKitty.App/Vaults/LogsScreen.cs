@@ -94,7 +94,7 @@ sealed class LogsScreen : ScreenBase
         {
             Child = grid,
             Padding = Nk.T(Nk.SpaceMd, Nk.SpaceSm),
-            CornerRadius = new CornerRadius(Nk.RadiusLg),
+            CornerRadius = Nk.CornerLg,
             Background = selected ? Nk.B("NkBgSelectedBrush") : Nk.Transparent,
         }.Id("logRow");
         frame.PointerEntered += (_, _) =>

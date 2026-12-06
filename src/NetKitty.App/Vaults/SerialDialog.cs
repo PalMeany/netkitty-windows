@@ -57,7 +57,7 @@ static class SerialDialog
                     Background = selected ? Nk.B("NkBgSelectedBrush") : Nk.Transparent,
                     BorderBrush = selected ? Nk.B("NkAccentPrimaryBrush") : Nk.Transparent,
                     BorderThickness = Nk.T(1),
-                    CornerRadius = new CornerRadius(Nk.RadiusMd),
+                    CornerRadius = Nk.CornerMd,
                 }.Id("serialPort");
                 row.Click += (_, _) => { form = form with { Path = port.Path }; Draw(); };
                 portList.Children.Add(row);

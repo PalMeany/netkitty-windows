@@ -35,7 +35,7 @@ sealed class HostsScreen : ScreenBase
         var omni = new Border
         {
             Background = Nk.B("NkBgSelectedBrush"),
-            CornerRadius = new CornerRadius(Nk.RadiusMd),
+            CornerRadius = Nk.CornerMd,
             Padding = Nk.T(Nk.SpaceMd, 0, 4, 0),
             Height = Nk.OmniboxHeight,
             Child = omniRow,

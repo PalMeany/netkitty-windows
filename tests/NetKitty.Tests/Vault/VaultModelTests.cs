@@ -156,6 +156,14 @@ public class VaultModelTests : IDisposable
             Assert.Equal("web", tab.Title);
             Assert.IsType<TerminalTabModel>(tab.Content);
             Assert.Same(tab, app.Tabs.Selected);
+
+            // InitVault wired the palette and the vault switcher to the vault area.
+            string? asked = null;
+            app.VaultSectionRequested += s => asked = s;
+            app.Palette.ShowVaultSection!("keychain");
+            Assert.Equal("keychain", asked);
+            Assert.NotNull(app.VaultSwitcher.Select);
+            Assert.Null(app.Palette.QuickConnect!("user@host.example.com")); // no terminal hook yet
         }
         finally
         {

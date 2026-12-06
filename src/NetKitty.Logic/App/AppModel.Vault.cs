@@ -31,11 +31,46 @@ public sealed partial class AppModel
     public CloudAccountStore CloudAccounts =>
         cloudAccounts ??= new CloudAccountStore(Path.Combine(Environment.DataDirectory, "cloud-accounts.json"), Environment.SecretStore);
 
-    /// Connect on a host: a terminal tab for it, opened through the connection pool, and
-    /// selected. Returns the tab.
-    public TabItem ConnectHost(HostRecord host)
+    /// Connect on a host: a terminal tab for it, through the shell's `OpenHost` (the terminal
+    /// area's opener, or the connection pool), selected and recorded in Recent. Returns the tab.
+    public TabItem? ConnectHost(HostRecord host)
     {
-        var terminal = Pool.Open(host);
-        return Tabs.Add(new TabItem { Kind = TabKind.Terminal, Content = terminal, Title = host.Label });
+        OpenHost(host);
+        return Tabs.Selected;
+    }
+
+    /// Asks the Vaults tab to show a section ("hosts", "keychain", "forwards", "snippets",
+    /// "knownHosts", "logs"), from the palette or a menu.
+    public event Action<string>? VaultSectionRequested;
+
+    /// Asks the Vaults tab to open a host in the inspector, as Edit Host from a tab does.
+    public event Action<string>? EditHostRequested;
+
+    public void ShowVaultSection(string section) => VaultSectionRequested?.Invoke(section);
+    public void EditHost(string hostId) => EditHostRequested?.Invoke(hostId);
+
+    /// Wires the vault area into the app: the vault switcher by the Vaults tab follows this
+    /// model's vault in view, and the palette gets Vaults sections, group paths and quick
+    /// connect.
+    partial void InitVault()
+    {
+        Vault.Preferences = VaultPreferences;
+        VaultSwitcher.Selected = () => Vault.HasTeamVaults ? Vault.SelectedVaultId : null;
+        VaultSwitcher.Select = id =>
+        {
+            try { Vault.SelectVault(id); }
+            catch (CoreException) { }
+        };
+        Palette.ShowVaultSection = ShowVaultSection;
+        Palette.GroupPath = host => Vault.GroupPath(host.GroupId) is { Count: > 0 } path ? string.Join(" / ", path.Select(g => g.Name)) : null;
+        Palette.QuickConnect = text =>
+        {
+            if (VaultHooks.QuickConnect is null || QuickConnectTarget.Parse(text) is not { } target) return null;
+            return new PaletteEntry("quick:" + target.Label, $"Connect to {target.Label}", () => VaultHooks.QuickConnect?.Invoke(target))
+            {
+                Subtitle = "Without saving it",
+                Glyph = "\uE703",
+            };
+        };
     }
 }

@@ -55,6 +55,14 @@ static class Nk
     public static double RadiusSm => D("NkRadiusSm", 6);
     public static double RadiusMd => D("NkRadiusMd", 8);
     public static double RadiusLg => D("NkRadiusLg", 10);
+    /// The shared `NkCornerRadius…` resources from Styles.xaml.
+    public static CornerRadius CornerSm => Corner("NkCornerRadiusSm", RadiusSm);
+    public static CornerRadius CornerMd => Corner("NkCornerRadiusMd", RadiusMd);
+    public static CornerRadius CornerLg => Corner("NkCornerRadiusLg", RadiusLg);
+
+    static CornerRadius Corner(string key, double fallback) =>
+        Application.Current.Resources.TryGetValue(key, out var value) && value is CornerRadius radius ? radius : new CornerRadius(fallback);
+
     public static double FontTitle => D("NkFontTitle", 15);
     public static double FontBody => D("NkFontBody", 14);
     public static double FontTable => D("NkFontTable", 13);
@@ -630,7 +638,7 @@ sealed class Segmented<T> : Grid
     {
         Selected = selected;
         Background = Nk.B("NkBgSelectedBrush");
-        CornerRadius = new CornerRadius(Nk.RadiusMd);
+        CornerRadius = Nk.CornerMd;
         Padding = Nk.T(3);
         ColumnSpacing = 2;
         var index = 0;
@@ -641,7 +649,7 @@ sealed class Segmented<T> : Grid
             {
                 Content = title,
                 HorizontalAlignment = HorizontalAlignment.Stretch,
-                CornerRadius = new CornerRadius(Nk.RadiusSm),
+                CornerRadius = Nk.CornerSm,
                 BorderThickness = Nk.T(0),
                 Padding = Nk.T(Nk.SpaceSm, 5),
             };

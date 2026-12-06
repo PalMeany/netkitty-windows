@@ -110,7 +110,7 @@ sealed class InspectorPanel : Grid
         return new Border
         {
             Background = Nk.B("NkBgSurfaceBrush"),
-            CornerRadius = new CornerRadius(Nk.RadiusLg),
+            CornerRadius = Nk.CornerLg,
             Padding = Nk.T(Nk.SpaceMd),
             Child = column,
         };

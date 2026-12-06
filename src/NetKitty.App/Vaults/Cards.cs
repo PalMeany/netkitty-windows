@@ -26,7 +26,7 @@ sealed class VaultCard : UserControl
         this.layout = layout;
         selected = isSelected;
         Content = frame;
-        frame.CornerRadius = new CornerRadius(Nk.RadiusLg);
+        frame.CornerRadius = Nk.CornerLg;
         Height = layout == VaultLayout.Grid ? Nk.CardHeight : Nk.RowHeight;
         frame.Padding = layout == VaultLayout.Grid ? Nk.T(Nk.SpaceSm + 2, 0, Nk.SpaceSm, 0) : Nk.T(Nk.SpaceXs, 0, Nk.SpaceMd, 0);
         frame.BorderThickness = Nk.T(layout == VaultLayout.Grid ? 2 : 1.5);
@@ -42,7 +42,7 @@ sealed class VaultCard : UserControl
             trailing.Children.Add(new Border
             {
                 Background = Nk.B("NkAccentSoftBrush"),
-                CornerRadius = new CornerRadius(Nk.RadiusSm),
+                CornerRadius = Nk.CornerSm,
                 Padding = Nk.T(6, 1),
                 Child = Nk.Text(teamBadge, Nk.FontMicro),
             });

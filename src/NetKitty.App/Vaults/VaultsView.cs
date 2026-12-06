@@ -44,9 +44,6 @@ interface IVaultScreen
 /// when the theme changes.
 public sealed partial class VaultsView : UserControl, IInspectorHost
 {
-    /// What the sidebar shows at its foot. The shell may put its sync status here; until it does,
-    /// the foot says whether the vault is local or whose account it syncs with.
-    public static Func<AppModel, UIElement>? FooterFactory { get; set; }
 
     readonly AppModel app;
     readonly VaultContext context;
@@ -60,12 +57,14 @@ public sealed partial class VaultsView : UserControl, IInspectorHost
     ItemEditor? openEditor;
     string? openKey;
     bool refreshQueued;
+    NetKitty.App.Shell.SyncFooter? footer;
 
     public VaultsView(AppModel model)
     {
         app = model;
         context = new VaultContext(model, this, () => XamlRoot);
         model.Vault.Preferences = model.VaultPreferences;
+        VaultHooks.ShareHost ??= host => NetKitty.App.Teams.ShareHostSheet.Present(model, host);
         this.Id("vaultsView");
 
         layout.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -92,6 +91,21 @@ public sealed partial class VaultsView : UserControl, IInspectorHost
         model.Vault.Changed += (_, _) => QueueRefresh();
         model.History.Changed += (_, _) => { if (section == VaultSection.Logs) QueueRefresh(); };
         model.Forwards.StatusChanged += _ => { if (section == VaultSection.Forwards) QueueRefresh(); };
+        model.VaultSectionRequested += name =>
+        {
+            var target = name switch
+            {
+                "keychain" => VaultSection.Keychain,
+                "forwards" => VaultSection.Forwards,
+                "snippets" => VaultSection.Snippets,
+                "knownHosts" => VaultSection.KnownHosts,
+                "logs" => VaultSection.Logs,
+                "conflicts" => VaultSection.Conflicts,
+                _ => VaultSection.Hosts,
+            };
+            DispatcherQueue.TryEnqueue(() => Show(target));
+        };
+        model.EditHostRequested += id => DispatcherQueue.TryEnqueue(() => EditHost(id));
         Retheme();
     }
 
@@ -133,7 +147,6 @@ public sealed partial class VaultsView : UserControl, IInspectorHost
     {
         var column = Nk.Column(2);
         column.Padding = Nk.T(Nk.SpaceSm, Nk.SpaceMd, Nk.SpaceSm, Nk.SpaceSm);
-        if (app.Vault.HasTeamVaults) column.Children.Add(ScopePicker());
         column.Children.Add(Item(VaultSection.Hosts, "Hosts", Nk.GlyphServer, "sidebarHosts"));
         column.Children.Add(Item(VaultSection.Keychain, "Keychain", Nk.GlyphKey, "sidebarKeychain"));
         column.Children.Add(Item(VaultSection.Forwards, "Port Forwarding", Nk.GlyphForwards, "sidebarForwards"));
@@ -149,33 +162,12 @@ public sealed partial class VaultsView : UserControl, IInspectorHost
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.Children.Add(column);
-        var foot = FooterFactory?.Invoke(app) ?? DefaultFooter();
-        Grid.SetRow((FrameworkElement)foot, 1);
+        // The shell's sync footer: state, Sync now, a session that ended.
+        var foot = footer ??= new NetKitty.App.Shell.SyncFooter(app);
+        if (foot.Parent is Panel old) old.Children.Remove(foot);
+        Grid.SetRow(foot, 1);
         root.Children.Add(foot);
         sidebarHost.Child = root.Id("vaultSidebar");
-    }
-
-    UIElement DefaultFooter()
-    {
-        var status = app.Status;
-        var text = status?.SignedIn == true ? status.Email ?? "Signed in" : "Local vault";
-        var row = Nk.Row(6, Nk.Icon(status?.SignedIn == true ? Nk.GlyphCloud : Nk.GlyphDrive, 12), Nk.Text(text, Nk.FontCaption, "NkTextSecondaryBrush"));
-        return new StackPanel
-        {
-            Margin = Nk.T(Nk.SpaceMd, 0, Nk.SpaceMd, Nk.SpaceMd),
-            Spacing = 6,
-            Children = { Nk.Divider(), row },
-        }.Id("sidebarFooter");
-    }
-
-    /// Personal and team vaults: which one is in view.
-    FrameworkElement ScopePicker()
-    {
-        var vaults = app.Vault.Vaults.Select(v => (v.Id, VaultModel.Title(v) + (v.Writable ? "" : " (view only)")));
-        var picker = Fields.Picker(Nk.GlyphPeople, "Vault", app.Vault.SelectedVaultId, vaults,
-            id => { if (id is not null) context.Run(() => app.Vault.SelectVault(id)); }, noneTitle: null, title: "", id: "vaultScope");
-        ((FrameworkElement)picker).Margin = Nk.T(0, 0, 0, Nk.SpaceSm);
-        return picker;
     }
 
     Button Item(VaultSection target, string title, string glyph, string id, int badge = 0)
@@ -202,7 +194,7 @@ public sealed partial class VaultsView : UserControl, IInspectorHost
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
             Height = 34,
             Padding = Nk.T(Nk.SpaceSm, 0),
-            CornerRadius = new CornerRadius(Nk.RadiusMd),
+            CornerRadius = Nk.CornerMd,
             BorderThickness = Nk.T(0),
             Background = selected ? Nk.B("NkBgSelectedBrush") : Nk.Transparent,
         };

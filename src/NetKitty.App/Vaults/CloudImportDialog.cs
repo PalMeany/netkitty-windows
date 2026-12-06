@@ -33,7 +33,7 @@ static class CloudImportDialog
                     HorizontalContentAlignment = HorizontalAlignment.Left,
                     Background = selected ? Nk.B("NkBgSelectedBrush") : Nk.Transparent,
                     BorderThickness = Nk.T(0),
-                    CornerRadius = new CornerRadius(Nk.RadiusMd),
+                    CornerRadius = Nk.CornerMd,
                 }.Id("cloudAccount");
                 button.Click += (_, _) => { adding = null; model.SelectedId = account.Id; Draw(); _ = List(); };
                 button.ContextFlyout = Nk.Menu(Nk.Item("Remove Account", () => { model.Remove(account.Id); Draw(); }, Nk.GlyphDelete, danger: true));

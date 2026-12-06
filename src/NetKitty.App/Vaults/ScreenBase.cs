@@ -79,7 +79,7 @@ abstract class ScreenBase : IVaultScreen
         return new Border
         {
             Background = Nk.B("NkBgSelectedBrush"),
-            CornerRadius = new CornerRadius(Nk.RadiusMd),
+            CornerRadius = Nk.CornerMd,
             Padding = Nk.T(Nk.SpaceSm, 0, 2, 0),
             Height = 32,
             Child = row,
