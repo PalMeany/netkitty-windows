@@ -82,19 +82,6 @@ public sealed partial class AppModel
         return hub;
     }
 
-    /// The vault area's hooks into the terminal. The app calls this once at startup (the
-    /// hooks are static, so tests of other areas see them unset).
-    public void SetTerminalVaultHooks()
-    {
-        NetKitty.Logic.Vault.VaultHooks.QuickConnect = QuickConnect;
-        NetKitty.Logic.Vault.VaultHooks.OpenSerial = serial => Terminal.OpenTerminal(serial.Id ?? "", serial.Label);
-        NetKitty.Logic.Vault.VaultHooks.OpenSerialPort = settings =>
-            Terminal.OpenTerminal(Pool.RegisterSerial(settings, settings.Path), settings.Path);
-        NetKitty.Logic.Vault.VaultHooks.RunSnippet = (script, hosts) => Terminal.RunScript(script, hosts);
-        NetKitty.Logic.Vault.VaultHooks.TerminalThemes = () =>
-            TerminalTheme.Catalog.Select(t => (t.Id, t.Name)).ToList();
-    }
-
     /// Connects to what the omnibox parsed, without saving a host. Returns why it can't.
     public string? QuickConnect(NetKitty.Logic.Vault.QuickConnectTarget target)
     {
