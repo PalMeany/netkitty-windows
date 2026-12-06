@@ -55,7 +55,7 @@ public partial class App : Application
         var environment = new AppEnvironment
         {
             DataDirectory = dataDirectory,
-            SecretStore = WindowsSecretStores.ForThisUser(),
+            SecretStore = WindowsSecretStores.ForThisUser(dataDirectory),
             Preferences = new FilePreferences(Path.Combine(dataDirectory, "preferences.json")),
         };
         Model = new AppModel(environment);
