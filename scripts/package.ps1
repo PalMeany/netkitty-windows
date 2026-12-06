@@ -40,6 +40,7 @@ $App = Join-Path $Root 'src\NetKitty.App\NetKitty.App.csproj'
 
 function Say($m) { Write-Host "[package] $m" }
 function Fail($m) { Write-Host "[package] $m" -ForegroundColor Red; exit 1 }
+function Show { process { if ($_ -is [Management.Automation.ErrorRecord]) { $_.Exception.Message } else { "$_" } } }
 
 $dll = Join-Path $Root 'Vendor\native\netkitty_ffi.dll'
 if (-not (Test-Path $dll)) { Fail 'no Vendor\native\netkitty_ffi.dll; run scripts\build-core.ps1 first' }
@@ -53,7 +54,7 @@ if (-not $SkipPublish) {
     $env:DOTNET_NOLOGO = '1'
     Say "dotnet publish $Configuration win-x64 self-contained, version $version"
     & dotnet publish $App -c $Configuration -r win-x64 --self-contained true -p:Platform=x64 `
-        -p:WindowsAppSDKSelfContained=true -p:PublishReadyToRun=false -o $Publish 2>&1 | Out-Host
+        -p:WindowsAppSDKSelfContained=true -p:PublishReadyToRun=false -o $Publish 2>&1 | Show | Out-Host
     if ($LASTEXITCODE -ne 0) { Fail "dotnet publish failed ($LASTEXITCODE)" }
 }
 # dotnet publish of an unpackaged WinUI app leaves out the app's resource index
@@ -132,7 +133,7 @@ if ($Msix) {
     [IO.File]::WriteAllText((Join-Path $layout 'AppxManifest.xml'), $manifest, (New-Object Text.UTF8Encoding($false)))
 
     $msixPath = Join-Path $Artifacts 'NetKitty.msix'
-    & $makeappx pack /o /d $layout /p $msixPath 2>&1 | Out-Host
+    & $makeappx pack /o /d $layout /p $msixPath 2>&1 | Show | Out-Host
     if ($LASTEXITCODE -ne 0) { Fail "makeappx failed ($LASTEXITCODE)" }
 
     # The certificate: given, or made for this run and taken out of the store again.
@@ -155,7 +156,7 @@ if ($Msix) {
         $pfx = New-Object Security.Cryptography.X509Certificates.X509Certificate2($CertPfx, $CertPassword)
         [IO.File]::WriteAllBytes($cer, $pfx.Export([Security.Cryptography.X509Certificates.X509ContentType]::Cert))
     }
-    & $signtool sign /fd SHA256 /f $CertPfx /p $CertPassword $msixPath 2>&1 | Out-Host
+    & $signtool sign /fd SHA256 /f $CertPfx /p $CertPassword $msixPath 2>&1 | Show | Out-Host
     if ($LASTEXITCODE -ne 0) { Fail "signtool failed ($LASTEXITCODE)" }
     Say "msix: $msixPath, certificate to trust: $cer"
     Say 'install: trust NetKitty.cer in Local Machine > Trusted People, then open NetKitty.msix (see README-windows.txt)'

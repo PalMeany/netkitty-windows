@@ -32,6 +32,9 @@ $Target = 'x86_64-pc-windows-msvc'
 
 function Fail($m) { Write-Host "[build-core] $m" -ForegroundColor Red; exit 1 }
 function Say($m) { Write-Host "[build-core] $m" }
+# Windows PowerShell 5.1 wraps a native tool's stderr lines (cargo's progress) in error
+# records; print them as plain text.
+function Show { process { if ($_ -is [Management.Automation.ErrorRecord]) { $_.Exception.Message } else { "$_" } } }
 
 if (-not $CoreDir) {
     if ($env:NETKITTY_CORE_DIR) { $CoreDir = $env:NETKITTY_CORE_DIR }
@@ -56,7 +59,7 @@ if (Test-Path $toolchainFile) {
         Select-Object -First 1 | ForEach-Object { $_.Groups[1].Value }
     if ($channel) {
         Say "toolchain $channel"
-        & rustup toolchain install $channel --profile minimal --target $Target 2>&1 | Out-Host
+        & rustup toolchain install $channel --profile minimal --target $Target --no-self-update 2>&1 | Show | Out-Host
         if ($LASTEXITCODE -ne 0) { Fail "rustup could not install $channel" }
     }
 }
@@ -67,7 +70,7 @@ if (-not $DebugBuild) { $cargoArgs += '--release' }
 Say ("cargo " + ($cargoArgs -join ' '))
 Push-Location $CoreDir
 try {
-    & cargo @cargoArgs 2>&1 | Out-Host
+    & cargo @cargoArgs 2>&1 | Show | Out-Host
     $code = $LASTEXITCODE
 } finally { Pop-Location }
 if ($code -ne 0) { Fail "cargo build failed ($code)" }
@@ -89,7 +92,7 @@ if ($Bindings) {
     }
     $ffiDir = Join-Path $Root 'src\NetKitty.Core\Ffi'
     Push-Location $CoreDir
-    try { & $bindgen --library $dll --config (Join-Path $Root 'uniffi.toml') --out-dir $ffiDir 2>&1 | Out-Host }
+    try { & $bindgen --library $dll --config (Join-Path $Root 'uniffi.toml') --out-dir $ffiDir 2>&1 | Show | Out-Host }
     finally { Pop-Location }
     if ($LASTEXITCODE -ne 0) { Fail 'binding generation failed' }
     # Same fix as build-core.sh: `= string.Empty` is not a constant default in C#.
