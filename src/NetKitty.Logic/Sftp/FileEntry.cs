@@ -48,6 +48,15 @@ public sealed record FileEntry
     public string? ModeText => RemotePath.ModeText(Permissions, IsDirectory, IsLink);
     /// Hidden files are drawn dimmed, as Termius does.
     public bool IsDimmed => IsHidden && !IsParent;
+    /// What hovering an unsafe row explains.
+    public string? UnsafeTip => UnsafeName
+        ? "The server sent a name no file should have, so NetKitty won’t open, download or change this."
+        : null;
+    /// Which icon the name cell shows.
+    public bool ShowsFolderIcon => !UnsafeName && IsDirectory && Kind != FileEntryKind.Drive;
+    public bool ShowsDriveIcon => !UnsafeName && Kind == FileEntryKind.Drive;
+    public bool ShowsLinkIcon => !UnsafeName && IsLink;
+    public bool ShowsFileIcon => !UnsafeName && !IsDirectory && !IsLink;
 
     public static FileEntry FromRemote(RemoteEntry entry) => new()
     {
