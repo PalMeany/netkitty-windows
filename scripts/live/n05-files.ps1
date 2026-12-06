@@ -39,12 +39,15 @@ try {
         elseif ($row.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$p)) { Use-NkUia { $p.Select() }; Request-NkForeground | Out-Null; Send-NkChord 'Enter' }
         else { throw 'host row has no pattern' }
         $t = Find-NkElementByName -Name 'Trust and Connect' -TimeoutSec 25
-        Shot "50-sftp-host-key-$Theme"
+        try { InLive 'sftpLeftPane' 'sftplocal'; Shot "50-sftp-host-key-$Theme" } catch { }
         Invoke-NkName 'Trust and Connect'; Start-Sleep 3
         Wait-NkElement -Id 'sftpTable' -TimeoutSec 20 | Out-Null
     }
     Invoke-NkStep 'sftp: remote pane to C:\nk\live\sftproot' { GoToLive 'sftpRightPane' 'sftpTable' 'sftproot' }
-    Tree 'sftp'; Shot "51-sftp-$Theme"
+    Invoke-NkStep 'sftp: both panes in C:\nk\live' {
+        InLive 'sftpLeftPane' 'sftplocal'; InLive 'sftpRightPane' 'sftproot'   # only then a tree and a shot
+        Tree 'sftp'; Shot "51-sftp-$Theme"
+    }
     Invoke-NkStep 'sftp: upload (local -> remote)' {
         InLive 'sftpLeftPane' 'sftplocal'; InLive 'sftpRightPane' 'sftproot'
         [void](Select-NkRow 'sftpLeftPane' 'up.txt')
@@ -108,7 +111,9 @@ try {
         Set-NkValue -Id 'forwardDest' -Value '127.0.0.1'
         Set-NkValue -Id 'forwardDestPort' -Value '2222'
         Start-Sleep 1; Tree 'forward-form'; Shot "58-forward-form-$Theme"
-        Invoke-NkElement -Id 'forwardFooterStart'; Start-Sleep 5
+        Invoke-NkElement -Id 'forwardFooterStart'; Start-Sleep 3
+        try { Invoke-NkNameLike 'Trust and Connect' 10 } catch { }
+        Start-Sleep 4
         Shot "59-forward-running-$Theme"
         $c = New-Object Net.Sockets.TcpClient; $c.Connect('127.0.0.1', 2290)
         $s = $c.GetStream(); $s.ReadTimeout = 5000; $buf = New-Object byte[] 64; $n = $s.Read($buf, 0, 64); $c.Close()
