@@ -65,6 +65,12 @@ public sealed partial class TerminalSessionModel : ObservableObject
 
     public bool IsRecording => Recorder is not null;
 
+    /// The last lines of output as plain text, for Ask AI.
+    public TerminalTextTail Tail { get; } = new();
+
+    /// The view showing this pane, while one is attached: search, copy and focus go to it.
+    [ObservableProperty] private ITerminalPaneView? view;
+
     /// Bytes the screen got, after charset decoding: session logs and multiplayer listen here.
     public event Action<byte[]>? OutputTapped;
     /// The pane's size changed: multiplayer sends it to viewers.
@@ -160,6 +166,7 @@ public sealed partial class TerminalSessionModel : ObservableObject
     {
         var current = ++generation;
         ApplySettings();
+        pool.NotifyStarting(this);
         switch (RouteOverride?.Invoke(HostId) ?? pool.Route(HostId))
         {
             case SessionRoute.Stream stream:
@@ -317,6 +324,7 @@ public sealed partial class TerminalSessionModel : ObservableObject
         {
             var bytes = codec?.Decode(raw) ?? raw;
             screen.Show(bytes);
+            Tail.Append(bytes);
             Recorder?.Append(bytes);
             OutputTapped?.Invoke(bytes);
         },

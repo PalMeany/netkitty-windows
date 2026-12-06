@@ -81,6 +81,9 @@ public sealed class AnsiStripper
         return output.ToArray();
     }
 
+    /// The line being written, without ending it: what the cursor's line shows so far.
+    public byte[] Pending() => line.ToArray();
+
     /// What is left of the last line, at the end of the session.
     public byte[] Finish()
     {

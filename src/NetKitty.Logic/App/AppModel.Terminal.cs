@@ -1,0 +1,61 @@
+using System.Collections.Specialized;
+using System.ComponentModel;
+using NetKitty.Logic.Shell;
+using NetKitty.Logic.Terminal;
+
+namespace NetKitty.Logic.App;
+
+/// The terminal area's part of the app model. Owner: terminal.
+public sealed partial class AppModel
+{
+    TerminalHub? terminal;
+
+    /// Terminal tabs' shared state. Made on first use, on the UI thread.
+    public TerminalHub Terminal => terminal ??= MakeTerminal();
+
+    TerminalHub MakeTerminal()
+    {
+        var environment = new TerminalEnvironment(Environment.DataDirectory,
+            JsonPreferenceStore.InDataDirectory(Environment.DataDirectory));
+        TerminalEnvironment.Shared = environment;
+        var hub = new TerminalHub(Pool, environment, Environment.SecretStore, () => Core)
+        {
+            ActiveTabProvider = () => Tabs.Selected?.Content as TerminalTabModel,
+            ShowTab = ShowTerminalTab,
+        };
+        hub.Multiplayer.Backend = Core is { } core ? new CoreMultiplayerBackend(core) : null;
+        Tabs.Items.CollectionChanged += TerminalTabsChanged;
+        Tabs.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(SessionTabs.Selected)) hub.Panel.ActivePaneChanged();
+        };
+        return hub;
+    }
+
+    /// Opens a terminal tab on a saved host, connecting at once.
+    public TerminalTabModel OpenTerminal(NetKitty.Core.Ffi.HostRecord host) => Terminal.OpenTerminal(host);
+
+    /// Adds a terminal tab to the tab strip and keeps its title in step.
+    void ShowTerminalTab(TerminalTabModel tab)
+    {
+        var item = new TabItem { Kind = TabKind.Terminal, Content = tab, Title = tab.Title };
+        tab.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(TerminalTabModel.Title) or null) item.Title = tab.Title;
+            if (e.PropertyName is nameof(TerminalTabModel.Focused) && ReferenceEquals(Tabs.Selected, item))
+                terminal?.Panel.ActivePaneChanged();
+        };
+        Tabs.Add(item);
+    }
+
+    /// A terminal tab left the strip: its panes end, unless another tab took them.
+    void TerminalTabsChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        if (e.Action is not (NotifyCollectionChangedAction.Remove or NotifyCollectionChangedAction.Replace) || e.OldItems is null) return;
+        foreach (var item in e.OldItems.OfType<TabItem>())
+        {
+            if (item.Content is TerminalTabModel tab && !Tabs.Items.Any(i => ReferenceEquals(i.Content, tab)))
+                Terminal.TabClosed(tab);
+        }
+    }
+}

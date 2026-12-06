@@ -10,7 +10,11 @@ sealed class UiLoop : SynchronizationContext
 {
     readonly BlockingCollection<(SendOrPostCallback, object?)> queue = new();
 
-    public override void Post(SendOrPostCallback d, object? state) => queue.Add((d, state));
+    /// Posts that arrive after the test has finished are dropped, as an app that quit drops them.
+    public override void Post(SendOrPostCallback d, object? state)
+    {
+        try { queue.Add((d, state)); } catch (InvalidOperationException) { }
+    }
     public override void Send(SendOrPostCallback d, object? state) => throw new NotSupportedException();
 
     /// Runs `body` on the loop until it finishes.

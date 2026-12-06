@@ -54,6 +54,11 @@ public sealed partial class ConnectionPool : ObservableObject
 
     public ConnectionPool() => Vault = new SessionVault(() => core);
 
+    /// A pane is about to connect, the first time or again: the hub starts its session log.
+    public event Action<TerminalSessionModel>? PaneStarting;
+
+    internal void NotifyStarting(TerminalSessionModel pane) => PaneStarting?.Invoke(pane);
+
     /// A terminal tab for this host. The connection starts when its view attaches, or
     /// with `TerminalTabModel.Start`.
     public TerminalTabModel Open(HostRecord host) => new(this, NewPane(host.Id ?? "", host.Label));
