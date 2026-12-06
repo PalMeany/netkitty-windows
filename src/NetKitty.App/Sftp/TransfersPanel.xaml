@@ -24,7 +24,7 @@
             <Button Grid.Column="2" Content="Clear" Click="OnClear" FontSize="{StaticResource NkFontCaption}"
                     AutomationProperties.AutomationId="transfersClear" />
         </Grid>
-        <ListView Grid.Row="1" MaxHeight="140" Padding="0,4,0,8" SelectionMode="None"
+        <ListView x:Name="TransferList" Grid.Row="1" MaxHeight="140" Padding="0,4,0,8" SelectionMode="None"
                   ItemsSource="{x:Bind Queue.Items}" AutomationProperties.AutomationId="transferList">
             <ListView.ItemContainerStyle>
                 <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">

@@ -32,6 +32,7 @@ public sealed partial class FilePaneView : UserControl
         AutomationProperties.SetAutomationId(ActionsButton, model.IsLocal ? "localActions" : "sftpActions");
         AutomationProperties.SetAutomationId(Table, model.IsLocal ? "localTable" : "sftpTable");
         AutomationProperties.SetName(Table, model.IsLocal ? "Files on this PC" : "Files on " + model.Title);
+        SftpUi.NameRows<FileEntry>(Table, entry => entry.DisplayName);
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
     }

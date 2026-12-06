@@ -1,4 +1,6 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
 using NetKitty.Logic.Sftp;
 
 namespace NetKitty.App.Sftp;
@@ -13,6 +15,15 @@ public static class SftpUi
     public static bool Not(bool value) => !value;
     public static double Dimmed(bool dimmed) => dimmed ? 0.55 : 1;
     public static double PathOpacity(bool ready) => ready ? 1 : 0.45;
+
+    /// Names each row's ListViewItem for UI Automation. The template's own name sits on the
+    /// grid inside, so the item itself fell back to the data object's ToString: a screen
+    /// reader read out "FileEntry { Name = …, Path = … }" for every file.
+    public static void NameRows<T>(ListViewBase list, Func<T, string> name) =>
+        list.ContainerContentChanging += (_, args) =>
+        {
+            if (args.Item is T item) AutomationProperties.SetName(args.ItemContainer, name(item));
+        };
 
     public const string FolderGlyph = "\uE8B7";
     public const string FileGlyph = "\uE8A5";

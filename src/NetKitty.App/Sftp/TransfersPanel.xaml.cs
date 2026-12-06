@@ -19,7 +19,11 @@ public sealed partial class TransfersPanel : UserControl
     }
     TransferQueue queue = new();
 
-    public TransfersPanel() => InitializeComponent();
+    public TransfersPanel()
+    {
+        InitializeComponent();
+        SftpUi.NameRows<TransferItem>(TransferList, item => item.DisplayName);
+    }
 
     public static Visibility AnyActive(int count) => count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
