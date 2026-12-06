@@ -1,0 +1,40 @@
+<UserControl
+    x:Class="NetKitty.App.Shell.LockView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    AutomationProperties.AutomationId="lockScreen">
+    <!-- The vault is locked: sessions keep running under this cover. As UnlockView on the Mac.
+         Windows Hello is not used: the vault key sits in Credential Manager for this user. -->
+    <Grid Background="{ThemeResource NkBgAppBrush}">
+        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="18" Padding="40" MaxWidth="520">
+            <Border Width="64" Height="64" CornerRadius="{StaticResource NkCornerXl}" Background="{ThemeResource NkIconGroupBrush}" HorizontalAlignment="Center">
+                <FontIcon Glyph="&#xE72E;" FontSize="28" Foreground="{ThemeResource NkTextOnAccentBrush}" />
+            </Border>
+            <TextBlock Text="NetKitty is locked" Style="{StaticResource NkLargeTitleTextStyle}" FontSize="22" FontWeight="SemiBold" />
+
+            <StackPanel x:Name="UnlockPanel" Spacing="12" HorizontalAlignment="Center">
+                <Button x:Name="UnlockButton" Style="{StaticResource NkPrimaryButtonStyle}" Width="200" HorizontalAlignment="Center"
+                        Click="OnUnlockClick" AutomationProperties.AutomationId="unlock" AutomationProperties.Name="Unlock">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xE785;" FontSize="14" />
+                        <TextBlock Text="Unlock" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <ProgressRing x:Name="Working" IsActive="False" Width="16" Height="16" Visibility="Collapsed" HorizontalAlignment="Center" />
+            </StackPanel>
+
+            <StackPanel x:Name="MissingKeyPanel" Spacing="12" HorizontalAlignment="Center" Visibility="Collapsed">
+                <TextBlock x:Name="MissingKeyText" Style="{StaticResource NkBodyTextStyle}" TextWrapping="Wrap" TextAlignment="Center" />
+                <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center">
+                    <Button Style="{StaticResource NkPrimaryButtonStyle}" Content="Sign In…" Click="OnSignInClick"
+                            AutomationProperties.AutomationId="lockSignIn" />
+                    <Button Style="{StaticResource NkDangerButtonStyle}" Content="Remove Vault…" Click="OnRemoveClick"
+                            AutomationProperties.AutomationId="removeVault" />
+                </StackPanel>
+            </StackPanel>
+
+            <TextBlock x:Name="ErrorText" Style="{StaticResource NkErrorTextStyle}" TextAlignment="Center"
+                       HorizontalAlignment="Center" Visibility="Collapsed" AutomationProperties.AutomationId="formError" />
+        </StackPanel>
+    </Grid>
+</UserControl>

@@ -35,6 +35,9 @@
     <x:Double x:Key="NkLargeTitleSize">24</x:Double>
     <x:Double x:Key="NkSizeWideButton">38</x:Double>
     <x:Double x:Key="NkSizeIconButton">28</x:Double>
+    <!-- The title bar on Windows: 48, the height of the "tall" caption buttons, rather than
+         the Mac's 44, so the tabs and the caption buttons share one band. -->
+    <x:Double x:Key="NkSizeTitlebarWindows">48</x:Double>
 
     <!-- The Windows accent is never used: stock controls (toggles, checkboxes, progress, focus)
          take the teal of the NkAccent… tokens instead (focus underline included). Same values

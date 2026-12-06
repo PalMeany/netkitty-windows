@@ -1,7 +1,8 @@
 using Microsoft.UI.Xaml;
+using NetKitty.App.Settings;
+using NetKitty.App.Shell;
 using NetKitty.Core.Platform;
 using NetKitty.Logic.App;
-using NetKitty.App.Shell;
 
 namespace NetKitty.App;
 
@@ -9,19 +10,75 @@ public partial class App : Application
 {
     public static AppModel Model { get; private set; } = null!;
     public static MainWindow? MainWindow { get; private set; }
+    static SettingsWindow? settingsWindow;
 
-    public App() => InitializeComponent();
+    public App()
+    {
+        UnhandledException += (_, e) => WriteCrash(e.Exception);
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => WriteCrash(e.ExceptionObject as Exception);
+        InitializeComponent();
+    }
+
+    /// `crash.log` in the data folder: what failed and where, for a bug report. Exceptions
+    /// here never carry a secret (core errors don't, and nothing else here holds one).
+    static void WriteCrash(Exception? error)
+    {
+        if (error is null) return;
+        try
+        {
+            var folder = AppEnvironment.DefaultDataDirectory();
+            Directory.CreateDirectory(folder);
+            File.AppendAllText(Path.Combine(folder, "crash.log"), $"{DateTimeOffset.Now:O} {error}\n\n");
+        }
+        catch
+        {
+            // Nowhere to write: nothing more to do.
+        }
+    }
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
+        try
+        {
+            Launch();
+        }
+        catch (Exception error)
+        {
+            WriteCrash(error);
+            throw;
+        }
+    }
+
+    void Launch()
+    {
+        var dataDirectory = AppEnvironment.DefaultDataDirectory();
         var environment = new AppEnvironment
         {
-            DataDirectory = AppEnvironment.DefaultDataDirectory(),
+            DataDirectory = dataDirectory,
             SecretStore = WindowsSecretStores.ForThisUser(),
+            Preferences = new FilePreferences(Path.Combine(dataDirectory, "preferences.json")),
         };
         Model = new AppModel(environment);
+        ThemeManager.Attach(Model.Appearance);
         Model.Start();
         MainWindow = new MainWindow(Model);
+        MainWindow.Closed += (_, _) =>
+        {
+            settingsWindow?.Close();
+            Model.Dispose();
+        };
         MainWindow.Activate();
+    }
+
+    /// Settings is a window of its own, as on the Mac. One at a time.
+    public static void ShowSettings(string? section = null)
+    {
+        if (settingsWindow is null)
+        {
+            settingsWindow = new SettingsWindow(Model);
+            settingsWindow.Closed += (_, _) => settingsWindow = null;
+        }
+        if (section is not null) settingsWindow.Show(section);
+        settingsWindow.Activate();
     }
 }
