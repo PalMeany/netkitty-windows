@@ -211,6 +211,8 @@ public class SessionRecorderTests : IDisposable
         recorder.Append(Utf8("x"));
         recorder.Append(Utf8("y"));
         await recorder.Stop();
+        // The callback is posted to the test's own context, which may run it a moment later.
+        for (var i = 0; i < 200 && failures.Count == 0; i++) await Task.Delay(10);
         Assert.Single(failures);
         Assert.StartsWith("NetKitty could not make the session log folder", failures[0]);
         Assert.Null(recorder.FilePath);
