@@ -8,3 +8,12 @@ TestResults/
 # The ed25519 key that signs the Windows update feed (docs/updates.md). Never commit it.
 .update-key
 .update-key.*
+
+# Secrets: never commit signing or private keys.
+.update-key
+.update-key.*
+*.pem
+*.p12
+*.pfx
+.env
+.env.*

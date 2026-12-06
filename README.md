@@ -1,8 +1,53 @@
 # netkitty-windows
 
+## NetKitty repositories
+
+NetKitty is a free SSH client and terminal with an end-to-end encrypted vault and sync: SSH, SFTP,
+port forwarding, Telnet, serial and Mosh, with every feature free.
+
+| Repository | What it is |
+| --- | --- |
+| [netkitty-core](https://github.com/PalMeany/netkitty-core) | Shared Rust core: crypto, vault, sync, SSH/SFTP; UniFFI and WASM bindings |
+| [netkitty-macos](https://github.com/PalMeany/netkitty-macos) | Native macOS app (SwiftUI + AppKit) |
+| [netkitty-windows](https://github.com/PalMeany/netkitty-windows) | Native Windows app (WinUI 3, .NET 10) |
+
+The clients build the core from source. Clone the repositories side by side:
+
+```sh
+git clone https://github.com/PalMeany/netkitty-core
+git clone https://github.com/PalMeany/netkitty-macos     # or netkitty-windows
+```
+
+Each client pins the core commit it was built and tested against in `CORE_COMMIT`;
+check that commit out in `netkitty-core` (`git -C netkitty-core checkout $(cat netkitty-macos/CORE_COMMIT)`).
+
+## Building on Windows
+
+Requirements (Windows 10 19041+ / Windows 11, x64):
+
+- .NET 10 SDK
+- Visual Studio 2022 or its Build Tools with the C++ workload and a Windows 11 SDK
+  (the Windows App SDK 2.x itself comes from NuGet)
+- Rust via rustup with the MSVC host; the exact toolchain is pinned by netkitty-core
+- CMake, NASM (for aws-lc-sys) and Git
+
+`scripts\setup-pc.ps1` installs all of these with winget (run it from an elevated PowerShell).
+Then, with `netkitty-core` cloned next to this repository:
+
+```powershell
+git -C ..\netkitty-core checkout (Get-Content CORE_COMMIT)
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-core.ps1   # Vendor\native\netkitty_ffi.dll
+dotnet build src\NetKitty.App -c Release -p:Platform=x64                    # the app
+dotnet test tests\NetKitty.Tests                                           # optional
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\package.ps1 -Version 1.0.1
+# -> artifacts\NetKitty-Setup.exe, NetKitty-Portable.exe
+```
+
+Your own builds are unsigned; the official signed update feed key is not part of this repository.
+
+
 The native NetKitty app for Windows: WinUI 3 and C# (.NET 10) on top of netkitty-core through
-UniFFI. The plan, stack and area owners are in [docs/PLAN.md](docs/PLAN.md); the PC used for
-builds is described in [docs/windows-pc.md](docs/windows-pc.md).
+UniFFI. The plan, stack and area owners are in [docs/PLAN.md](docs/PLAN.md).
 
 ## Layout
 
