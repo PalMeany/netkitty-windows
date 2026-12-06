@@ -366,6 +366,32 @@ function Send-NkText([Parameter(Mandatory)] [string]$Text, [switch]$Secret) {
     Start-Sleep -Milliseconds 200
 }
 
+<# Moves keyboard focus to one of our elements (UIA SetFocus), only while NetKitty is in front. #>
+function Set-NkFocus([Parameter(Mandatory)] [string]$Id) {
+    Assert-NkNoGame
+    if (-not [NkLive.Normal]::OursInFront()) { throw "not focusing $Id`: NetKitty is not the foreground window ($(Get-NkForeground))" }
+    (Find-NkElement -Id $Id).SetFocus()
+    Write-NkLog "focus $Id"
+    Start-Sleep -Milliseconds 200
+}
+
+<# Our window (the one being driven) to Normal at -Width x -Height, or -Maximized, through
+   UIA's Window and Transform patterns. Only the NetKitty window this run started. #>
+function Set-NkWindowSize([int]$Width, [int]$Height, [switch]$Maximized) {
+    Assert-NkNoGame
+    $w = Get-NkWindow
+    if ($w.Current.ProcessId -ne [NkLive.Normal]::OurPid) { throw 'not our window' }
+    $wp = $w.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern)
+    if ($Maximized) { $wp.SetWindowVisualState([System.Windows.Automation.WindowVisualState]::Maximized); Write-NkLog 'window maximized' }
+    else {
+        $wp.SetWindowVisualState([System.Windows.Automation.WindowVisualState]::Normal)
+        Start-Sleep -Milliseconds 300
+        $w.GetCurrentPattern([System.Windows.Automation.TransformPattern]::Pattern).Resize($Width, $Height)
+        Write-NkLog "window ${Width}x$Height"
+    }
+    Start-Sleep -Milliseconds 600
+}
+
 <# One step of a walk: checks for a game first, records PASS/FAIL. A game stops the walk. #>
 function Invoke-NkStep([Parameter(Mandatory)] [string]$Name, [Parameter(Mandatory)] [scriptblock]$Body) {
     Assert-NkNoGame
@@ -388,5 +414,5 @@ function Stop-NkNormal {
     if ([NkLive.Normal]::OwnerReason) { Write-NkLog "OWNER: $([NkLive.Normal]::OwnerReason)" }
 }
 
-Export-ModuleMember -Function Assert-NkNoGame, Wait-NkOwnerIdle, Start-NetKittyNormal, Request-NkForeground, Send-NkChord, Send-NkText,
+Export-ModuleMember -Function Assert-NkNoGame, Wait-NkOwnerIdle, Set-NkFocus, Set-NkWindowSize, Start-NetKittyNormal, Request-NkForeground, Send-NkChord, Send-NkText,
     Invoke-NkStep, Get-NkResults, Stop-NkNormal

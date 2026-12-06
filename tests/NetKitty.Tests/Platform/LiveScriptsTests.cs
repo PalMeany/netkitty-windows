@@ -170,8 +170,11 @@ public class LiveScriptsTests
         // OursInFront is the foreground window belonging to the process this run started.
         Assert.Contains("public static bool OursInFront() { return IsOurs(GetForegroundWindow()); }", module);
         Assert.Contains("return pid == (uint)OurPid;", module);
-        // The PowerShell side checks too, before every chord and text.
-        Assert.Equal(2, Regex.Matches(module, @"if \(-not \[NkLive\.Normal\]::OursInFront\(\)\) \{ throw").Count);
+        // The PowerShell side checks too, before every chord, text and focus move.
+        Assert.Equal(3, Regex.Matches(module, @"if \(-not \[NkLive\.Normal\]::OursInFront\(\)\) \{ throw").Count);
+        Assert.Single(Regex.Matches(module, @"\.SetFocus\(\)"));
+        // Window size changes only for the NetKitty window this run started.
+        Assert.Contains("if ($w.Current.ProcessId -ne [NkLive.Normal]::OurPid) { throw 'not our window' }", module);
         // No mouse input.
         Assert.DoesNotContain("mouse_event", module);
         Assert.DoesNotContain("INPUT_MOUSE", module);

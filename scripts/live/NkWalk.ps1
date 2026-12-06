@@ -46,3 +46,41 @@ function Finish([string]$DataDir) {
     Stop-NetKitty
     Clear-NkSecrets -DataDir $DataDir
 }
+
+<# A fresh local vault with the test key imported and the test host (127.0.0.1:2222) saved. #>
+function Initialize-NkTestHost([string]$Label = 'testsshd') {
+    Wait-NkElement -Id 'createLocalVault' -TimeoutSec 30 | Out-Null
+    Invoke-NkElement -Id 'createLocalVault'; Wait-NkElement -Id 'omnibox' -TimeoutSec 30 | Out-Null
+    Invoke-NkElement -Id 'sidebarKeychain'; Start-Sleep 1
+    Invoke-NkElement -Id 'emptyImportKey'; Wait-NkElement -Id 'keyText' | Out-Null
+    Set-NkValue -Id 'keyText' -Value (Get-Content 'C:\nk\testsshd\client_ed25519' -Raw) -Secret
+    Start-Sleep 1; Invoke-NkElement -Id 'saveKey'; Start-Sleep 2
+    Invoke-NkElement -Id 'sidebarHosts'; Start-Sleep 1
+    Invoke-NkElement -Id 'addHost'; Wait-NkElement -Id 'hostAddress' | Out-Null
+    Set-NkValue -Id 'hostAddress' -Value '127.0.0.1'
+    Set-NkValue -Id 'hostLabel' -Value $Label
+    Set-NkValue -Id 'hostPort' -Value '2222'
+    Set-NkValue -Id 'hostUsername' -Value 'user'
+    Start-Sleep 1
+    Select-NkOption 'hostKey' 'client_ed25519'
+    Invoke-NkElement -Id 'closeInspector'; Start-Sleep 1
+    Expect ((Names 'hostCard') -contains $Label) "no host card $Label: $((Names 'hostCard') -join ',')"
+}
+
+<# Invokes a card (opens it: a host connects) by its name. #>
+function Open-NkCard([string]$Id, [string]$Name) {
+    $c = Find-NkAll $Id | Where-Object { $_.Current.Name -eq $Name } | Select-Object -First 1
+    Expect ($null -ne $c) "no $Id '$Name'"
+    $p = $null; Expect ($c.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$p)) "$Id has no Invoke"
+    $p.Invoke(); Write-NkLog "open $Id '$Name'"
+}
+
+<# Waits for a file the remote shell writes, and returns its text. #>
+function Wait-NkFile([string]$Path, [int]$TimeoutSec = 15) {
+    $deadline = (Get-Date).AddSeconds($TimeoutSec)
+    while ((Get-Date) -lt $deadline) {
+        if (Test-Path $Path) { Start-Sleep -Milliseconds 300; return (Get-Content $Path -Raw) }
+        Start-Sleep -Milliseconds 300
+    }
+    throw "no $Path after $TimeoutSec s"
+}
