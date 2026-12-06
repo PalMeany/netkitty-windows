@@ -76,6 +76,23 @@ public class TerminalHubTests : IDisposable
     });
 
     [Fact]
+    public void OpenTabsReopenAtTheNextLaunch() => UiLoop.Run(async () =>
+    {
+        var (hub, _, _, _) = MakeHub();
+        hub.Workspaces.ReopenTabs = true;
+        var tab = hub.OpenTerminal("h1", "web-1");
+        tab.Split("h2", "db", SplitAxis.Horizontal);
+        hub.OpenTerminal("h2", "db");
+        hub.RecordOpenTabs([tab], tab);
+
+        var (again, _, _, shown) = MakeHub();
+        again.ReopenTabs();
+        var reopened = Assert.Single(shown);
+        Assert.Equal(["web-1", "db"], reopened.Panes.Select(p => p.HostLabel));
+        await UiLoop.Until(() => reopened.Panes.All(p => p.IsLive));
+    });
+
+    [Fact]
     public void TheHostsLogSettingStartsARecording() => UiLoop.Run(async () =>
     {
         var (hub, _, vault, _) = MakeHub();
