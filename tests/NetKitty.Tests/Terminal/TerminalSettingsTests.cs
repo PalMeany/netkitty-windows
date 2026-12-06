@@ -54,6 +54,22 @@ public class TerminalSettingsTests : IDisposable
     }
 
     [Fact]
+    public void PageOptionsSpeakTheTerminalPagesNames()
+    {
+        var settings = new TerminalSettings(new MemoryPreferenceStore())
+        {
+            CursorShape = CursorShape.Underline, Bell = BellMode.Visual, AppKeys = TerminalAppKeys.Ctrl,
+        };
+        var options = settings.PageOptions(TerminalTheme.Named("nord")!);
+        Assert.Equal("underline", options["cursorStyle"]);
+        Assert.Equal("visual", options["bell"]);
+        Assert.Equal("ctrl", options["appKeys"]);
+        Assert.Equal("copyorpaste", options["rightClick"]);
+        Assert.Equal("#2e3440", ((IReadOnlyDictionary<string, string>)options["theme"])["background"]);
+        Assert.Equal(TerminalAppKeys.CtrlShift, new TerminalSettings(new MemoryPreferenceStore()).AppKeys);
+    }
+
+    [Fact]
     public void AnUnknownTypeFallsBack()
     {
         var store = new MemoryPreferenceStore();
