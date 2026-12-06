@@ -65,6 +65,7 @@ public sealed partial class VaultsView : UserControl, IInspectorHost
         context = new VaultContext(model, this, () => XamlRoot);
         model.Vault.Preferences = model.VaultPreferences;
         VaultHooks.ShareHost ??= host => NetKitty.App.Teams.ShareHostSheet.Present(model, host);
+        SecurityKeyPromptPresenter.Attach(model, () => XamlRoot);
         this.Id("vaultsView");
 
         layout.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });

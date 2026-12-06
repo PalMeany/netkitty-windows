@@ -14,6 +14,10 @@ public sealed partial class AppModel
     ForwardsModel? forwards;
     CloudAccountStore? cloudAccounts;
 
+    /// Touch and PIN prompts for FIDO2 security keys, registered with every core this model
+    /// adopts when the core supports them. A view shows `Current` and answers.
+    public SecurityKeyPrompts SecurityKeys { get; } = new();
+
     /// Grid or List, the sort of each section, and the vault in view.
     public VaultPreferences VaultPreferences =>
         vaultPreferences ??= new VaultPreferences(Path.Combine(Environment.DataDirectory, "vault-view.json"));
@@ -55,6 +59,12 @@ public sealed partial class AppModel
     partial void InitVault()
     {
         Vault.Preferences = VaultPreferences;
+        Adopted += core =>
+        {
+            if (!SecurityKeyPrompts.Supported) return;
+            try { core.SetSecurityKeyPrompter(SecurityKeys); }
+            catch (CoreException) { }
+        };
         VaultSwitcher.Selected = () => Vault.HasTeamVaults ? Vault.SelectedVaultId : null;
         VaultSwitcher.Select = id =>
         {
