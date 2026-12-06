@@ -98,3 +98,23 @@ A driver is a `.ps1` that takes `-Out <folder>` and imports the module next to i
 
 Check state through UIA (`Get-NkValue`, `Wait-NkElement`, the tree), not through
 screenshots: on this PC the screenshots are skipped.
+
+## Known problem (2026-12-06): the minimized start does not hold
+
+The first real walk (`walk.ps1`, run `walk-1`) found three things:
+- The window was minimized at the first check. A moment later `IsIconic` was false: WinUI
+  itself restores the window on its first show. The app's code calls no `Activate()` in
+  live mode.
+- The foreground guard saw no focus change, but the window may have been visible.
+- The UIA tree had none of the app's content (`createLocalVault` never appeared). The
+  process ended with 0xC000027B at close.
+
+Running the app from the ssh session (session 0) does not help: WinUI crashes there at start.
+
+Until this is solved, don't run live walks on the PC while the owner uses it. They wait for
+«прогон без игры».
+
+What to try next, on a PC nobody is using:
+- `AppWindow.Show(activateWindow: false)` followed by `OverlappedPresenter.Minimize(false)`;
+- or a window placed off-screen and never activated;
+- and check that the XAML content loads without `Activate()`.

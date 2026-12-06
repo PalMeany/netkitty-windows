@@ -366,8 +366,8 @@ function Get-NkTree {
     function Walk($el, [int]$level) {
         if ($level -gt $Depth) { return }
         $c = $el.Current
-        $pats = ($el.GetSupportedPatterns() | ForEach-Object { $_.ProgrammaticName -replace 'PatternIdentifiers.Pattern', '' }) -join ','
-        $type = $c.ControlType.ProgrammaticName -replace 'ControlType.', ''
+        $pats = ($el.GetSupportedPatterns() | Where-Object { $_ } | ForEach-Object { "$($_.ProgrammaticName)" -replace 'PatternIdentifiers.Pattern', '' }) -join ','
+        $type = if ($c.ControlType) { "$($c.ControlType.ProgrammaticName)" -replace 'ControlType.', '' } else { '?' }
         $lines.Add(('{0}{1} "{2}" [{3}] {{{4}}}{5}' -f ('  ' * $level), $type, $c.Name, $c.AutomationId, $pats,
                 $(if ($c.IsOffscreen) { ' offscreen' } else { '' })))
         $child = $walker.GetFirstChild($el)

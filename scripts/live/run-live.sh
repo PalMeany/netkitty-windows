@@ -48,7 +48,7 @@ CODE=$?
 set -e
 
 mkdir -p "$SHOTS/$RUN"
-for pattern in '*.png' '*.skipped.txt' log.txt tree.txt; do
+for pattern in '*.png' '*.skipped.txt' log.txt 'tree*.txt' results.txt; do
   "${SCP[@]}" "${PC_USER:-user}@$HOST:C:/nk/live/out/$RUN/$pattern" "$SHOTS/$RUN/" 2>/dev/null || true
 done
 echo "fetched to $SHOTS/$RUN:"; ls -1 "$SHOTS/$RUN" | sed 's/^/  /'
