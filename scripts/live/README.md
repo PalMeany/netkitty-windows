@@ -143,6 +143,21 @@ The first visible run (2026-12-06) showed why the owner guard is needed: the own
 typing in another app, the new window took the foreground, and two of his keys landed in
 the omnibox. Never start a visible run while the PC is in use.
 
+What the visible runs taught (2026-12-06):
+- A UI Automation Invoke registers as input with Windows (`GetLastInputInfo` went from
+  220 s to 16 ms). Every pattern call goes through `Use-NkUia`, and the owner watch leaves
+  out input during one and for 1.5 s after.
+- Windows often refuses `SetForegroundWindow` even after minutes of idle, while a
+  background process of the owner's (a tablet or LCD helper) holds the foreground. The run
+  goes on with UI Automation; key steps are recorded as SKIP «нужен прогон без владельца».
+- UIA `FindFirst` missed elements next to a WebView2 being created (the host-key prompt);
+  `Find-NkElement` falls back to walking the control view.
+- The file dialog's title is in the PC's language: find it by its class, `#32770`.
+- The SFTP remote pane opens in the user's home, which on this PC is the owner's: take no
+  shot or tree until both panes are inside `C:\nk\live`, and check the path before any
+  rename or delete. The test sshd ignores `ChrootDirectory` and `sftp-server -d`.
+- A multi-line TextBox shows a pasted private key: no shot of the key import.
+
 `LiveScriptsTests` keeps `NkLiveNormal.psm1` to these rules: the `NK_LIVE_NORMAL` gate, one
 `SendInput` call behind the foreground, game and owner checks, `SetForegroundWindow` only on
 a window of ours, `ShowWindow` only to minimize ours, no hooks and no mouse input.
