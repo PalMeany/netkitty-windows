@@ -26,7 +26,7 @@ public sealed class CommandPaletteHost
     readonly ScrollViewer scroller;
     readonly List<FrameworkElement> rows = new();
 
-    static Brush Brush(string key) => (Brush)Application.Current.Resources[key];
+    static Brush Brush(string key) => global::NetKitty.App.Shell.ThemeBrushes.Get(key);
     static Style Style(string key) => (Style)Application.Current.Resources[key];
 
     public CommandPaletteHost(MainWindow window, Grid host)
@@ -276,8 +276,8 @@ public static class Keycap
         {
             panel.Children.Add(new Border
             {
-                Background = (Brush)Application.Current.Resources["NkBgSelectedBrush"],
-                BorderBrush = (Brush)Application.Current.Resources["NkBorderSubtleBrush"],
+                Background = global::NetKitty.App.Shell.ThemeBrushes.Get("NkBgSelectedBrush"),
+                BorderBrush = global::NetKitty.App.Shell.ThemeBrushes.Get("NkBorderSubtleBrush"),
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(4),
                 Padding = new Thickness(5, 1, 5, 1),
@@ -285,7 +285,7 @@ public static class Keycap
                 Child = new TextBlock
                 {
                     Text = part, FontSize = (double)Application.Current.Resources["NkFontMicro"],
-                    Foreground = (Brush)Application.Current.Resources["NkTextSecondaryBrush"],
+                    Foreground = global::NetKitty.App.Shell.ThemeBrushes.Get("NkTextSecondaryBrush"),
                     HorizontalAlignment = HorizontalAlignment.Center,
                 },
             });
@@ -301,12 +301,12 @@ public static class HostBadge
     public static FrameworkElement Small(HostRecord host) => new Border
     {
         Width = 20, Height = 20, CornerRadius = new CornerRadius(5),
-        Background = (Brush)Application.Current.Resources["NkOsGenericBrush"],
+        Background = global::NetKitty.App.Shell.ThemeBrushes.Get("NkOsGenericBrush"),
         Child = new TextBlock
         {
             Text = host.Label.Length > 0 ? host.Label[..1].ToUpperInvariant() : "?",
             FontSize = 11, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-            Foreground = (Brush)Application.Current.Resources["NkTextOnAccentBrush"],
+            Foreground = global::NetKitty.App.Shell.ThemeBrushes.Get("NkTextOnAccentBrush"),
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
         },
     };

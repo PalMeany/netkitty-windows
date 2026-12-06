@@ -14,7 +14,7 @@ static class MultiplayerDialogs
 {
     static TerminalHub Hub => App.Model.Terminal;
 
-    static Brush Res(string key) => (Brush)Application.Current.Resources[key];
+    static Brush Res(string key) => global::NetKitty.App.Shell.ThemeBrushes.Get(key);
 
     static TextBlock Note(string text, bool secondary = true) => new()
     {

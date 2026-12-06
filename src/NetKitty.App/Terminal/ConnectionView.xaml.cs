@@ -60,7 +60,7 @@ public sealed partial class ConnectionView : UserControl
 
     void ConnectionChanged(object? sender, PropertyChangedEventArgs e) => Refresh();
 
-    Brush Brush(string key) => (Brush)Application.Current.Resources[key];
+    Brush Brush(string key) => global::NetKitty.App.Shell.ThemeBrushes.Get(key);
 
     bool Failed => pane.Failure is not null;
 

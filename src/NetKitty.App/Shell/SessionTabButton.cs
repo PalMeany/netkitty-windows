@@ -84,7 +84,7 @@ public sealed class SessionTabButton : Button
 
     void OnTabChanged(object? sender, PropertyChangedEventArgs e) => DispatcherQueue.TryEnqueue(Paint);
 
-    static Brush Brush(string key) => (Brush)Application.Current.Resources[key];
+    static Brush Brush(string key) => global::NetKitty.App.Shell.ThemeBrushes.Get(key);
 
     void Paint()
     {

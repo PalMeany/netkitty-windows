@@ -13,7 +13,7 @@ namespace NetKitty.App.Shell;
 public static class Form
 {
     public static Style Style(string key) => (Style)Application.Current.Resources[key];
-    public static Brush Brush(string key) => (Brush)Application.Current.Resources[key];
+    public static Brush Brush(string key) => global::NetKitty.App.Shell.ThemeBrushes.Get(key);
 
     public static TextBlock Title(string text) => new()
     {

@@ -37,6 +37,7 @@ public static class ThemeManager
 
     static void ApplyAll()
     {
+        ThemeBrushes.Refresh();
         foreach (var reference in windows.ToList())
             if (reference.TryGetTarget(out var window)) Apply(window);
     }
@@ -55,7 +56,7 @@ public static class ThemeManager
             : Microsoft.UI.Colors.Gray;
     }
 
-    static object? Find(ResourceDictionary dictionary, string theme, string key)
+    internal static object? Find(ResourceDictionary dictionary, string theme, string key)
     {
         if (dictionary.ThemeDictionaries.TryGetValue(theme, out var themed)
             && themed is ResourceDictionary themeDictionary

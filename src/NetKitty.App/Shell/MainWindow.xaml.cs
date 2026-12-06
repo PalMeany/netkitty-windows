@@ -195,8 +195,8 @@ public sealed partial class MainWindow : Window
 
     void PaintPinned(Button button, bool isSelected)
     {
-        button.Background = (Brush)Application.Current.Resources[isSelected ? "NkBgSelectedBrush" : "NkBgHoverBrush"];
-        button.Foreground = (Brush)Application.Current.Resources[isSelected ? "NkTextPrimaryBrush" : "NkTextSecondaryBrush"];
+        button.Background = global::NetKitty.App.Shell.ThemeBrushes.Get(isSelected ? "NkBgSelectedBrush" : "NkBgHoverBrush");
+        button.Foreground = global::NetKitty.App.Shell.ThemeBrushes.Get(isSelected ? "NkTextPrimaryBrush" : "NkTextSecondaryBrush");
         AutomationSelection.Set(button, isSelected);
     }
 
@@ -294,7 +294,7 @@ public sealed partial class MainWindow : Window
         SyncGlyph.Visibility = Visibility.Visible;
         var failed = Model.Sync.LastError is not null;
         SyncGlyph.Glyph = failed ? "" : Model.Sync.IsSyncing ? "" : "";
-        SyncGlyph.Foreground = (Brush)Application.Current.Resources[failed ? "NkAccentWarningBrush" : "NkTextSecondaryBrush"];
+        SyncGlyph.Foreground = global::NetKitty.App.Shell.ThemeBrushes.Get(failed ? "NkAccentWarningBrush" : "NkTextSecondaryBrush");
         ToolTipService.SetToolTip(VaultsTabButton, Model.Sync.LastError ?? (Model.Sync.IsSyncing ? "Syncing…" : "Synced"));
     }
 
