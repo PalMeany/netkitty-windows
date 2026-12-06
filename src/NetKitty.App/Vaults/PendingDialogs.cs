@@ -9,7 +9,3 @@ static class SerialDialog
         _ = Dialogs.Inform(c.Root, "Serial", "Not available yet.");
 }
 
-static class CloudImportDialog
-{
-    public static void Show(VaultContext c) => _ = Dialogs.Inform(c.Root, "Cloud Import", "Not available yet.");
-}
