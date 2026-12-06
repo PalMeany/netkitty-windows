@@ -40,7 +40,7 @@ try {
     Invoke-NkStep 'ssh_config import' {
         $s = Find-NkElement -Id 'addHost'; $p = $null
         [void]$s.TryGetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$p); Use-NkUia { $p.Expand() }; Start-Sleep -Milliseconds 500
-        Invoke-NkName 'Import from SSH Config…'
+        Invoke-NkNameLike 'Import from SSH Config' -Any
         Complete-NkOpenDialog "$I\config"
         Start-Sleep 2; Tree 'ssh-config-review'; Shot "70-ssh-config-review-$Theme"
         Invoke-NkNameLike 'Import'; Start-Sleep 2
@@ -67,7 +67,7 @@ try {
             Invoke-NkElement -Id 'sidebarHosts'; Start-Sleep 1
             $s = Find-NkElement -Id 'addHost'; $p = $null
             [void]$s.TryGetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$p); Use-NkUia { $p.Expand() }; Start-Sleep -Milliseconds 500
-            Invoke-NkName 'Import Hosts…'; Start-Sleep 1
+            Invoke-NkNameLike 'Import Hosts' -Any; Start-Sleep 1
             Invoke-NkElement -Id "importSource.$($src.Name)"; Start-Sleep -Milliseconds 500
             Tree "import-$($src.Name)"; Shot "75-import-$($src.Name.ToLower())-$Theme"
             Invoke-NkElement -Id 'importChooseFile'

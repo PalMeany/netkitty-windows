@@ -153,16 +153,17 @@ function Complete-NkOpenDialog([string]$Path) {
     } finally { Start-Sleep 1; Select-NkTopWindow -Main | Out-Null }
 }
 <# Invokes the first element whose name starts with this text. #>
-function Invoke-NkNameLike([string]$Prefix, [int]$TimeoutSec = 8) {
+function Invoke-NkNameLike([string]$Prefix, [int]$TimeoutSec = 8, [switch]$Any) {
     $deadline = (Get-Date).AddSeconds($TimeoutSec)
     do {
         $all = (Get-NkWindow).FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
         foreach ($e in $all) {
-            if ($e.Current.Name -like "$Prefix*" -and $e.Current.ControlType -eq [System.Windows.Automation.ControlType]::Button) {
+            $types = if ($Any) { @([System.Windows.Automation.ControlType]::Button, [System.Windows.Automation.ControlType]::MenuItem) } else { @([System.Windows.Automation.ControlType]::Button) }
+            if ($e.Current.Name -like "$Prefix*" -and $types -contains $e.Current.ControlType) {
                 Use-NkUia { $e.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }; Write-NkLog "invoke '$($e.Current.Name)'"; return
             }
         }
         Start-Sleep -Milliseconds 300
     } while ((Get-Date) -lt $deadline)
-    throw "no button '$Prefix…'"
+    throw "no button '$Prefix...'"
 }
