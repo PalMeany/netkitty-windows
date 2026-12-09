@@ -177,13 +177,19 @@ old = json.load(open(old_path))["Assets"] if os.path.exists(old_path) else []
 key = lambda a: (a["FileName"])
 newmap = {key(a): a for a in new}
 for a in old:
-    if newmap.get(key(a)) != a:
+    # vpk lists only what is in its folder (the latest full package): older entries it does
+    # not know are kept as published, below. One it lists must be unchanged.
+    if key(a) in newmap and newmap[key(a)] != a:
         sys.exit(f"vpk changed the published entry {a['FileName']}")
 added = [a for a in new if key(a) not in {key(o) for o in old}]
 if not added or any(a["Version"] != version for a in added):
     sys.exit(f"the new feed entries are not all {version}: {[a['FileName'] for a in added]}")
 if not any(a["Type"] == "Full" for a in added):
     sys.exit("no full package for the new version")
+# The merged feed: everything published before, as it was, then the new version.
+feed = json.load(open(new_path))
+feed["Assets"] = old + added
+json.dump(feed, open(new_path, "w"), indent=2)
 print(" ".join(a["FileName"] for a in added))
 PY
 ) || fail "the feed vpk made is not what was expected"
