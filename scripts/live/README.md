@@ -161,3 +161,21 @@ What the visible runs taught (2026-12-06):
 `LiveScriptsTests` keeps `NkLiveNormal.psm1` to these rules: the `NK_LIVE_NORMAL` gate, one
 `SendInput` call behind the foreground, game and owner checks, `SetForegroundWindow` only on
 a window of ours, `ShowWindow` only to minimize ours, no hooks and no mouse input.
+
+## Driving the app without input (2026-12-09)
+
+A UI Automation Invoke counts as input to NetKitty, and Windows then lets it take the
+foreground. That happened in a minimized run: every Invoke whose handler moved focus took
+the foreground from the owner's browser for a moment. `conn-screen.ps1` drives the app
+another way.
+- The driver sets `NETKITTY_LIVE_CAPTURE=<out>` and drops `<name>.req` files there:
+  `vault`, `quick user@host:port`, `invoke <AutomationId>` (clicks the button from inside
+  the app) and `capture [WxH]`.
+- The app answers each one with `<name>.done` or `<name>.error.txt`.
+- `capture` renders the window's content itself (RenderTargetBitmap), laid out at WxH, into
+  `<name>.png`. That works on a minimized window that is never shown, so the shots are real.
+- UIA is used only to read: waiting for elements, the tree, and the bounds in `bounds.txt`.
+- The driver waits until the PC has had no input for 2 minutes before it starts.
+
+The guard matches processes by name. An instance of NetKitty that someone else is running
+also counts as "ours".

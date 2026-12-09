@@ -4,6 +4,8 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
+using Microsoft.UI.Xaml.Shapes;
 using NetKitty.Core.Ffi;
 using NetKitty.Logic.Terminal;
 using Windows.ApplicationModel.DataTransfer;
@@ -37,12 +39,45 @@ public sealed partial class ConnectionView : UserControl
             pane.PropertyChanged += PaneChanged;
             Watch(pane.Connection);
             Refresh();
+            PlayEntrance();
         };
         Unloaded += (_, _) =>
         {
             pane.PropertyChanged -= PaneChanged;
             Watch(null);
+            StopPulses();
         };
+    }
+
+    const double ColumnWidth = 560;
+
+    /// The column is as wide as the viewport allows, up to 560, and the stage is at least the
+    /// viewport's height: with the column centred in it, it sits in the middle at any size.
+    void OnScrollerSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var padding = Column.Margin.Left + Column.Margin.Right;
+        Column.Width = Math.Max(0, Math.Min(ColumnWidth, e.NewSize.Width - padding));
+        Stage.MinHeight = e.NewSize.Height;
+    }
+
+    /// The question card the same way: 480 at most, centred, narrower in a narrow window
+    /// (a capped Stretch would centre it on its content's width and push it right).
+    void OnPromptLayerSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var padding = PromptCard.Margin.Left + PromptCard.Margin.Right;
+        PromptCard.Width = Math.Max(0, Math.Min(480, e.NewSize.Width - padding));
+    }
+
+    /// The screen comes in: its rows rise and fade in one after another.
+    void PlayEntrance()
+    {
+        var delay = 0.0;
+        foreach (var child in Column.Children)
+        {
+            if (child.Visibility != Visibility.Visible) continue;
+            Motion.Enter(child, rise: 14, ms: 320, delay: delay);
+            delay += 50;
+        }
     }
 
     void PaneChanged(object? sender, PropertyChangedEventArgs e)
@@ -72,8 +107,8 @@ public sealed partial class ConnectionView : UserControl
         BadgeText.Text = Screen.Initial(pane.HostLabel);
 
         LogsButton.Content = Failed ? "Copy logs" : showLogs ? "Hide logs" : "Show logs";
-        LogBox.Visibility = Failed || showLogs ? Visibility.Visible : Visibility.Collapsed;
-        FailurePanel.Visibility = Failed ? Visibility.Visible : Visibility.Collapsed;
+        Reveal(LogBox, Failed || showLogs);
+        Reveal(FailurePanel, Failed);
         FailureText.Text = pane.Failure ?? "";
         StartOverButton.Visibility = Failed ? Visibility.Visible : Visibility.Collapsed;
         EditHostButton.Visibility = Failed && pane.Pool.Vault.Host(pane.HostId) is not null ? Visibility.Visible : Visibility.Collapsed;
@@ -83,6 +118,14 @@ public sealed partial class ConnectionView : UserControl
         DrawSteps(log);
         DrawLog(log);
         DrawPrompt();
+    }
+
+    /// Shows or hides a part of the column; a part that appears fades and rises in.
+    static void Reveal(UIElement element, bool visible)
+    {
+        var was = element.Visibility == Visibility.Visible;
+        element.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        if (visible && !was && element.XamlRoot is not null) Motion.Enter(element, rise: 8, ms: 260);
     }
 
     void DrawRoute()
@@ -119,53 +162,198 @@ public sealed partial class ConnectionView : UserControl
             RoutePanel.Children.Add(new TextBlock { Text = problem, Foreground = Brush("NkAccentWarningBrush"), TextWrapping = TextWrapping.Wrap });
     }
 
+    // ---- Steps ----
+
+    /// One step on the line: its circle (with the halo and the ring of the active step), the
+    /// glyph and the check that replaces it when done, the label, and the line before it.
+    sealed class StepVisual
+    {
+        public required StackPanel Column;
+        public required Grid Dot;
+        public required Border Circle;
+        public required FontIcon Glyph;
+        public required FontIcon Check;
+        public required Ellipse Halo;
+        public required ProgressRing Ring;
+        public required TextBlock Label;
+        public Border? LineFill;
+        public Screen.StepState? State;
+        public Storyboard? Pulse;
+    }
+
+    readonly List<StepVisual> stepVisuals = [];
+    const double CircleSize = 44;
+
     void DrawSteps(ConnectionLog log)
     {
+        var steps = Screen.StepsFor(log, Failed);
+        if (stepVisuals.Count != steps.Count) BuildSteps(steps.Count);
+        for (var i = 0; i < steps.Count; i++) ApplyStep(stepVisuals[i], steps[i], i);
+    }
+
+    /// The step visuals are made once and then only change state, so that the changes can
+    /// animate (a rebuild on every refresh would restart them).
+    void BuildSteps(int count)
+    {
+        StopPulses();
+        stepVisuals.Clear();
         StepsGrid.Children.Clear();
         StepsGrid.ColumnDefinitions.Clear();
-        var steps = Screen.StepsFor(log, Failed);
-        for (var i = 0; i < steps.Count; i++)
+        for (var i = 0; i < count; i++)
         {
+            Border? fill = null;
             if (i > 0)
             {
                 StepsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                var line = new Border
+                // The line: a quiet track, and the accent fill that grows over it from the left.
+                fill = new Border
                 {
-                    Height = 2,
-                    VerticalAlignment = VerticalAlignment.Top,
-                    Margin = new Thickness(4, 21, 4, 0),
-                    Background = Brush(steps[i].State is Screen.StepState.Pending ? "NkBorderInputBrush" : "NkAccentPrimaryBrush"),
+                    Height = 2, CornerRadius = new CornerRadius(1), Background = Brush("NkAccentPrimaryBrush"),
+                    RenderTransformOrigin = new Windows.Foundation.Point(0, 0.5),
+                    RenderTransform = new ScaleTransform { ScaleX = 0 },
+                };
+                var line = new Grid
+                {
+                    Height = 2, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(6, CircleSize / 2 - 1, 6, 0),
+                    Children = { new Border { CornerRadius = new CornerRadius(1), Background = Brush("NkBorderInputBrush") }, fill },
                 };
                 Grid.SetColumn(line, StepsGrid.ColumnDefinitions.Count - 1);
                 StepsGrid.Children.Add(line);
             }
             StepsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var step = steps[i];
-            var color = step.State switch
+
+            var halo = new Ellipse
             {
-                Screen.StepState.Failed => "NkAccentDangerBrush",
-                Screen.StepState.Pending => "NkTextTertiaryBrush",
-                _ => "NkAccentPrimaryBrush",
+                Width = CircleSize, Height = CircleSize, Opacity = 0, Fill = Brush("NkAccentPrimaryBrush"),
+                RenderTransformOrigin = new Windows.Foundation.Point(0.5, 0.5), RenderTransform = new ScaleTransform(),
+                IsHitTestVisible = false,
+            };
+            var glyph = new FontIcon { FontSize = 16, RenderTransformOrigin = new Windows.Foundation.Point(0.5, 0.5), RenderTransform = new ScaleTransform() };
+            var check = new FontIcon
+            {
+                Glyph = Screen.Glyphs.Check, FontSize = 16, Opacity = 0, Foreground = Brush("NkAccentPrimaryBrush"),
+                RenderTransformOrigin = new Windows.Foundation.Point(0.5, 0.5), RenderTransform = new ScaleTransform(),
             };
             var circle = new Border
             {
-                Width = 44, Height = 44, CornerRadius = new CornerRadius(22),
-                BorderThickness = new Thickness(step.State is Screen.StepState.Current or Screen.StepState.Failed ? 2 : 1),
-                BorderBrush = Brush(color),
-                Background = Brush(step.State is Screen.StepState.Pending ? "NkBgSurfaceBrush" : "NkAccentSoftBrush"),
-                Child = new FontIcon { Glyph = step.Glyph, FontSize = 16, Foreground = Brush(color) },
+                Width = CircleSize, Height = CircleSize, CornerRadius = new CornerRadius(CircleSize / 2),
+                Child = new Grid { Children = { glyph, check } },
             };
-            var column = new StackPanel { Spacing = 6, HorizontalAlignment = HorizontalAlignment.Center };
-            column.Children.Add(circle);
-            column.Children.Add(new TextBlock
+            if (Motion.Enabled) circle.BackgroundTransition = new BrushTransition { Duration = TimeSpan.FromMilliseconds(280) };
+            // The ring of the active step sits just outside the circle and does not take space.
+            var ring = new ProgressRing
             {
-                Text = step.Title, HorizontalAlignment = HorizontalAlignment.Center, FontSize = 13,
-                Foreground = Brush(step.State is Screen.StepState.Pending ? "NkTextTertiaryBrush" : "NkTextPrimaryBrush"),
-            });
-            AutomationProperties.SetAutomationId(column, step.AutomationId);
-            AutomationProperties.SetName(column, $"{step.Title}: {step.State}");
+                Width = CircleSize + 8, Height = CircleSize + 8, Margin = new Thickness(-4), IsActive = false,
+                Visibility = Visibility.Collapsed, Foreground = Brush("NkAccentPrimaryBrush"), IsHitTestVisible = false,
+            };
+            var dot = new Grid
+            {
+                Width = CircleSize, Height = CircleSize, HorizontalAlignment = HorizontalAlignment.Center,
+                RenderTransform = new TranslateTransform(),
+                Children = { halo, circle, ring },
+            };
+            var label = new TextBlock { HorizontalAlignment = HorizontalAlignment.Center, FontSize = 13 };
+            var column = new StackPanel { Spacing = 6, HorizontalAlignment = HorizontalAlignment.Center, Children = { dot, label } };
             Grid.SetColumn(column, StepsGrid.ColumnDefinitions.Count - 1);
             StepsGrid.Children.Add(column);
+            stepVisuals.Add(new StepVisual
+            {
+                Column = column, Dot = dot, Circle = circle, Glyph = glyph, Check = check, Halo = halo, Ring = ring,
+                Label = label, LineFill = fill,
+            });
+        }
+    }
+
+    void ApplyStep(StepVisual v, Screen.Step step, int index)
+    {
+        var previous = v.State;
+        var changed = previous != step.State;
+        // The first drawing lands at once; later changes animate.
+        var animate = previous is not null && changed;
+        v.State = step.State;
+
+        var color = step.State switch
+        {
+            Screen.StepState.Failed => "NkAccentDangerBrush",
+            Screen.StepState.Pending => "NkTextTertiaryBrush",
+            _ => "NkAccentPrimaryBrush",
+        };
+        v.Circle.BorderThickness = new Thickness(step.State is Screen.StepState.Current or Screen.StepState.Failed ? 2 : 1);
+        v.Circle.BorderBrush = Brush(color);
+        v.Circle.Background = Brush(step.State is Screen.StepState.Pending or Screen.StepState.Failed ? "NkBgSurfaceBrush" : "NkAccentSoftBrush");
+        v.Glyph.Glyph = step.Glyph;
+        v.Glyph.Foreground = Brush(color);
+        v.Label.Text = step.Title;
+        v.Label.Foreground = Brush(step.State is Screen.StepState.Pending ? "NkTextTertiaryBrush" : "NkTextPrimaryBrush");
+        AutomationProperties.SetAutomationId(v.Column, step.AutomationId);
+        AutomationProperties.SetName(v.Column, $"{step.Title}: {step.State}");
+
+        // The line before the step fills when the connection reaches it.
+        var filled = step.State is not Screen.StepState.Pending;
+        if (v.LineFill?.RenderTransform is ScaleTransform scale && (changed || previous is null))
+        {
+            if (animate && filled) Motion.Play(Motion.To(scale, "ScaleX", 1, 420, from: 0, ease: EasingMode.EaseInOut));
+            else Motion.Play(Motion.To(scale, "ScaleX", filled ? 1 : 0, animate ? 200 : 0));
+        }
+        // When the line has to fill first, the step lights up as the fill arrives.
+        var after = animate && filled && v.LineFill is not null ? 260 : 0;
+
+        // Done: the glyph gives way to a check.
+        var done = step.State is Screen.StepState.Done;
+        if (changed || previous is null)
+        {
+            var ms = animate ? 260 : 0;
+            var glyphScale = (ScaleTransform)v.Glyph.RenderTransform;
+            var checkScale = (ScaleTransform)v.Check.RenderTransform;
+            Motion.Play(
+                Motion.To(v.Glyph, "Opacity", done ? 0 : 1, ms * 0.7, delay: after),
+                Motion.To(glyphScale, "ScaleX", done ? 0.6 : 1, ms, delay: after),
+                Motion.To(glyphScale, "ScaleY", done ? 0.6 : 1, ms, delay: after),
+                Motion.To(v.Check, "Opacity", done ? 1 : 0, ms, delay: after + (done ? ms * 0.3 : 0)),
+                Motion.To(checkScale, "ScaleX", done ? 1 : 0.5, ms + 60, from: done && animate ? 0.5 : null, delay: after + (done ? ms * 0.3 : 0)),
+                Motion.To(checkScale, "ScaleY", done ? 1 : 0.5, ms + 60, from: done && animate ? 0.5 : null, delay: after + (done ? ms * 0.3 : 0)));
+            if (animate && step.State is Screen.StepState.Failed) Motion.Shake(v.Dot);
+        }
+
+        // The active step: the ring turns and a soft halo breathes behind the circle.
+        var current = step.State is Screen.StepState.Current;
+        var motion = Motion.Enabled;
+        v.Ring.IsActive = current && motion;
+        v.Ring.Visibility = current && motion ? Visibility.Visible : Visibility.Collapsed;
+        if (current && motion && v.Pulse is null) v.Pulse = StartPulse(v.Halo);
+        else if (!(current && motion) && v.Pulse is not null)
+        {
+            v.Pulse.Stop();
+            v.Pulse = null;
+        }
+    }
+
+    static Storyboard StartPulse(Ellipse halo)
+    {
+        var scale = (ScaleTransform)halo.RenderTransform;
+        var board = new Storyboard { RepeatBehavior = RepeatBehavior.Forever };
+        foreach (var (target, path, from, to) in new (DependencyObject, string, double, double)[]
+                 { (scale, "ScaleX", 1, 1.5), (scale, "ScaleY", 1, 1.5), (halo, "Opacity", 0.35, 0) })
+        {
+            var animation = new DoubleAnimation
+            {
+                From = from, To = to, Duration = TimeSpan.FromMilliseconds(1600),
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+            };
+            Storyboard.SetTarget(animation, target);
+            Storyboard.SetTargetProperty(animation, path);
+            board.Children.Add(animation);
+        }
+        board.Begin();
+        return board;
+    }
+
+    void StopPulses()
+    {
+        foreach (var v in stepVisuals)
+        {
+            v.Pulse?.Stop();
+            v.Pulse = null;
         }
     }
 
@@ -225,17 +413,55 @@ public sealed partial class ConnectionView : UserControl
             return;
         }
         shownPromptId = null;
-        PromptLayer.Visibility = Visibility.Collapsed;
-        PromptBody.Children.Clear();
+        HidePrompt();
     }
+
+    Storyboard? promptHide;
 
     void ShowPrompt(string id, Func<IEnumerable<UIElement>> build)
     {
+        var appearing = PromptLayer.Visibility != Visibility.Visible || promptHide is not null;
+        if (promptHide is not null)
+        {
+            promptHide.Stop();
+            promptHide = null;
+        }
         PromptLayer.Visibility = Visibility.Visible;
+        if (appearing) Motion.Play(Motion.To(PromptLayer, "Opacity", 1, 200, from: 0));
         if (shownPromptId == id) return; // keep what the user is typing
         shownPromptId = id;
         PromptBody.Children.Clear();
         foreach (var element in build()) PromptBody.Children.Add(element);
+        // A new question: the card rises in (and again when one question follows another).
+        var card = (CompositeTransform)PromptCard.RenderTransform;
+        Motion.Play(
+            Motion.To(PromptCard, "Opacity", 1, 260, from: 0, delay: appearing ? 60 : 0),
+            Motion.To(card, "TranslateY", 0, 340, from: 18, delay: appearing ? 60 : 0),
+            Motion.To(card, "ScaleX", 1, 340, from: 0.97, delay: appearing ? 60 : 0),
+            Motion.To(card, "ScaleY", 1, 340, from: 0.97, delay: appearing ? 60 : 0));
+    }
+
+    /// The question goes: the card sinks and fades with the shade, then the layer closes.
+    void HidePrompt()
+    {
+        if (PromptLayer.Visibility != Visibility.Visible || promptHide is not null) return;
+        void Close()
+        {
+            promptHide = null;
+            PromptLayer.Visibility = Visibility.Collapsed;
+            PromptBody.Children.Clear();
+        }
+        if (!Motion.Enabled || XamlRoot is null)
+        {
+            Close();
+            return;
+        }
+        var card = (CompositeTransform)PromptCard.RenderTransform;
+        var board = Motion.Play(
+            Motion.To(PromptLayer, "Opacity", 0, 180, ease: EasingMode.EaseIn),
+            Motion.To(card, "TranslateY", 10, 180, ease: EasingMode.EaseIn));
+        promptHide = board;
+        board.Completed += (_, _) => { if (ReferenceEquals(promptHide, board)) Close(); };
     }
 
     UIElement Heading(string glyph, string title, string subtitle, string? hop, string badge = "NkIconGroupBrush")
@@ -313,7 +539,7 @@ public sealed partial class ConnectionView : UserControl
         var trust = MakeButton("Trust and Connect", "trustHostKey", true, (_, _) => connection.AnswerHostKey(true));
         var cancel = MakeButton("Don’t Connect", "rejectHostKey", false, (_, _) => connection.AnswerHostKey(false));
         yield return Buttons(cancel, trust);
-        DispatcherQueue.TryEnqueue(() => trust.Focus(FocusState.Programmatic));
+        DispatcherQueue.TryEnqueue(() => global::NetKitty.App.Shell.LiveMode.Focus(trust));
     }
 
     IEnumerable<UIElement> AuthCard(ManagedConnection connection, AuthPromptRequest request)
@@ -379,7 +605,7 @@ public sealed partial class ConnectionView : UserControl
         var cancel = MakeButton("Cancel", "authCancel", false, (_, _) => Answer(connection, new AuthPromptResponse.Cancelled()));
         yield return Buttons(cancel, go);
         var focus = (Control?)first ?? go;
-        DispatcherQueue.TryEnqueue(() => focus.Focus(FocusState.Programmatic));
+        DispatcherQueue.TryEnqueue(() => global::NetKitty.App.Shell.LiveMode.Focus(focus));
     }
 
     void Answer(ManagedConnection connection, AuthPromptResponse response)

@@ -9,9 +9,17 @@
     <!-- The connecting screen of a pane, as ConnectionProgressView on the Mac: the host, the
          line of steps, the step log, the failure, and the questions, inline as cards. -->
     <Grid Background="{ThemeResource NkBgAppBrush}">
-        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled">
-            <StackPanel x:Name="Column" MaxWidth="560" Margin="{StaticResource NkTermSpaceXxl}"
-                        VerticalAlignment="Center" HorizontalAlignment="Stretch" Spacing="20">
+        <!-- The column is centred both ways at any size. Its width is set from the viewport in
+             OnScrollerSizeChanged (560 at most, narrower windows shrink it) and it is centred:
+             a Stretch capped by MaxWidth is centred on its content's desired width but drawn at
+             the cap, which put it 152 px right of centre while connecting. The stage is at
+             least as tall as the viewport, so the column sits in the middle vertically. -->
+        <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" VerticalScrollMode="Auto"
+                      HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled"
+                      SizeChanged="OnScrollerSizeChanged">
+          <Grid x:Name="Stage">
+            <StackPanel x:Name="Column" Width="560" Margin="{StaticResource NkTermSpaceXxl}"
+                        VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="20">
                 <!-- Host -->
                 <Grid ColumnSpacing="12">
                     <Grid.ColumnDefinitions>
@@ -44,6 +52,9 @@
 
                 <!-- Failure -->
                 <StackPanel x:Name="FailurePanel" Spacing="4" Visibility="Collapsed" HorizontalAlignment="Center">
+                    <StackPanel.RenderTransform>
+                        <TranslateTransform />
+                    </StackPanel.RenderTransform>
                     <TextBlock Text="Connection failed" HorizontalAlignment="Center" FontWeight="SemiBold"
                                Foreground="{ThemeResource NkAccentDangerBrush}" FontSize="{StaticResource NkFontBody}" />
                     <TextBlock x:Name="FailureText" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"
@@ -76,14 +87,20 @@
                             AutomationProperties.AutomationId="startOver" />
                 </Grid>
             </StackPanel>
+          </Grid>
         </ScrollViewer>
 
         <!-- Questions, as cards over the screen -->
-        <Grid x:Name="PromptLayer" Visibility="Collapsed" Background="{ThemeResource SmokeFillColorDefaultBrush}">
-            <Border x:Name="PromptCard" MaxWidth="480" Margin="{StaticResource NkTermSpaceXxl}" Padding="{StaticResource NkTermSpaceXl}"
-                    VerticalAlignment="Center" CornerRadius="{StaticResource NkTermCornerXl}"
+        <Grid x:Name="PromptLayer" Visibility="Collapsed" Background="{ThemeResource SmokeFillColorDefaultBrush}"
+              SizeChanged="OnPromptLayerSizeChanged">
+            <Border x:Name="PromptCard" Width="480" Margin="{StaticResource NkTermSpaceXxl}" Padding="{StaticResource NkTermSpaceXl}"
+                    VerticalAlignment="Center" HorizontalAlignment="Center" CornerRadius="{StaticResource NkTermCornerXl}"
+                    RenderTransformOrigin="0.5,0.5"
                     Background="{ThemeResource NkBgOverlayBrush}" BorderBrush="{ThemeResource NkBorderSubtleBrush}"
                     BorderThickness="1" AutomationProperties.AutomationId="connectionPrompt">
+                <Border.RenderTransform>
+                    <CompositeTransform />
+                </Border.RenderTransform>
                 <StackPanel x:Name="PromptBody" Spacing="14" />
             </Border>
         </Grid>

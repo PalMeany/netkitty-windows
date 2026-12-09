@@ -205,6 +205,10 @@ public sealed partial class TerminalSessionModel : ObservableObject
             return null;
         }
         connection.CheckAlive();
+        // The pane that starts an attempt asks its questions: the first holder may be one with
+        // no view (an SFTP browser left from a closed tab), and then the host key or password
+        // card never showed and the screen stood at its step.
+        if (connection.IsIdleForReconnect) connection.Present(Id);
         connection.Connect();
         var ssh = await connection.WaitForConnection();
         if (current != generation) return null;
