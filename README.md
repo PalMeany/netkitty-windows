@@ -87,3 +87,7 @@ This builds on the PC, signs the feed with `.update-key` (never committed), and 
 works, the key, rotation and the security model are in [docs/updates.md](docs/updates.md).
 The builds have no Authenticode signature, so SmartScreen warns on first start: «Подробнее» →
 «Выполнить в любом случае». Russian instructions for users: `packaging/README-windows.txt`.
+
+## License
+
+MIT with the [Commons Clause](https://commonsclause.com/): free to use, change and share, but not to sell. See [LICENSE](LICENSE). Bundled fonts keep their own license (SIL OFL 1.1).
