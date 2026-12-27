@@ -90,4 +90,4 @@ The builds have no Authenticode signature, so SmartScreen warns on first start: 
 
 ## License
 
-MIT with the [Commons Clause](https://commonsclause.com/): free to use, change and share, but not to sell. See [LICENSE](LICENSE). Bundled fonts keep their own license (SIL OFL 1.1).
+MIT, see [LICENSE](LICENSE). Bundled fonts keep their own license (SIL OFL 1.1).
